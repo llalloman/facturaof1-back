@@ -18,6 +18,8 @@ pos-client/dist
 media
 staticfiles
 docs
+deployments
+openspec
 tools/legacy-root
 fixtures
 *.log
