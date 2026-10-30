@@ -1,0 +1,89 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: facturaof1-local-db
+    environment:
+      POSTGRES_DB: facturaof1_local
+      POSTGRES_USER: facturaof1_local
+      POSTGRES_PASSWORD: facturaof1_local_only
+    ports:
+      - "127.0.0.1:${LOCAL_POSTGRES_PORT:-55433}:5432"
+    volumes:
+      - facturaof1_local_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U facturaof1_local -d facturaof1_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: facturaof1-local-redis
+    ports:
+      - "127.0.0.1:${LOCAL_REDIS_PORT:-56380}:6379"
+    volumes:
+      - facturaof1_local_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  back:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: facturaof1-local-back
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:-../.env}
+    environment:
+      PORT: 8000
+      ALLOWED_HOSTS: localhost,127.0.0.1,back
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178
+      CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-18000}:8000"
+    volumes:
+      - facturaof1_local_media:/app/media
+      - facturaof1_local_static:/app/staticfiles
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["tools"]
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:-../.env}
+    command: ["python", "manage.py", "migrate", "--noinput"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: facturaof1-local-worker
+    profiles: ["workers"]
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:-../.env}
+    command: ["celery", "-A", "config.celery", "worker", "--loglevel=info", "--concurrency=2"]
+
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: facturaof1-local-beat
+    profiles: ["workers"]
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:-../.env}
+    command: ["celery", "-A", "config.celery", "beat", "--loglevel=info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
+
+volumes:
+  facturaof1_local_postgres:
+  facturaof1_local_redis:
+  facturaof1_local_media:
+  facturaof1_local_static:

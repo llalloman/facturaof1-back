@@ -1,0 +1,32 @@
+name: Backend CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-only-secret-key
+      DEBUG: "True"
+      DJANGO_SETTINGS_MODULE: config.settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m compileall -q apps config manage.py
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - name: Database-free unit tests
+        run: >-
+          python -m unittest
+          apps.core.tests_permissions_unit
+          apps.core.tests_tenant_unit
+          apps.facturacion.tests_pricing
+          apps.inventarios.tests_valuation
+          apps.empresas.tests_tenant_command_unit
+          apps.automation.tests_dispatcher_unit
