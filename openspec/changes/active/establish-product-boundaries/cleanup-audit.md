@@ -1,5 +1,8 @@
 # Auditoria de depuracion del checkout (2026-10-30)
 
+Esta auditoria registra el inventario inicial. El resultado final y la
+verificacion de las carpetas retiradas estan en `cutover-evidence.md`.
+
 ## Alcance y estado
 
 Este inventario compara la raiz historica con las seis carpetas extraidas para
@@ -26,8 +29,8 @@ el Android de Firmador, volumenes ni contenedores Docker. No se aplicaron
 migraciones. Las dependencias eliminadas se regeneran
 con `npm ci` en cada proyecto historico si se requiere volver a compilarlos.
 
-La raiz sigue siendo el unico repositorio con commits para gran parte del
-codigo. Las seis carpetas extraidas tienen `.git` propio, pero ninguna tiene
+Al inicio, la raiz era el unico repositorio con commits para gran parte del
+codigo. Las seis carpetas extraidas tenian `.git` propio pero aun no tenian
 primer commit ni remoto. El API extraido arranco con el `.env` principal y
 respondio `/api/health/` en `127.0.0.1:18000`; la conexion a la base se probo
 con `SELECT 1`. Esto no acredita equivalencia funcional del codigo ni del
@@ -65,16 +68,15 @@ de base activa en cada ejecucion y se debe volver a comprobar en staging.
 | `facturaof1-web/src/` y `of1-admin-web/src/` | Conservan casi todas las paginas y servicios de Firmador y de los otros productos. Las rutas visibles se filtran con `productTarget`, pero el codigo no esta aislado | Separar imports, paginas y servicios por propietario; verificar builds y rutas antes de borrar archivos |
 | `web-admin/node_modules/`, `pos-client/node_modules/` | Aproximadamente 485,5 y 545,4 MB de dependencias reinstalables | Eliminados en la limpieza local; `npm ci` los recrea |
 | `web-admin/dist/`, `pos-client/dist/` | Artefactos generados, unos 5,1 y 0,3 MB | Regenerables; borrar despues de guardar cualquier artefacto de rollback requerido |
-| `venv/`, `.venv/` de la raiz | Unos 168 y 10,7 MB. Tres verificadores de `deployments/` usan `venv/Scripts/python.exe`; no se encontro referencia de ejecucion a `.venv/` | Se elimino `.venv/`; migrar los verificadores antes de retirar `venv/` |
+| `venv/`, `.venv/` de la raiz | Unos 168 y 10,7 MB. Tres verificadores usaban `venv/Scripts/python.exe`; no se encontro referencia de ejecucion a `.venv/` | Se elimino `.venv/`; `venv/` y los verificadores se movieron al backend |
 | `hs_err_pid*.log`, `replay_pid*.log` de la raiz | 40 registros de fallos de JVM, 12,7 MB, sin seguimiento Git | Eliminados en la limpieza local |
-| `apps/`, `config/`, `web-admin/`, `pos-client/`, `automation/` de la raiz | Aun aportan archivos unicos, CI o verificadores | Mantener hasta completar la reconciliacion y el cambio de CI |
+| `apps/`, `config/`, `web-admin/`, `pos-client/`, `automation/` de la raiz | Aportaban archivos unicos, CI o verificadores | Ya se reconciliaron y retiraron; ver `cutover-evidence.md` |
 | `docs/` de la raiz | 17 documentos ausentes de la extraccion inicial | Trasladados y verificados en `facturaof1-back/docs/`; carpeta de raiz eliminada |
 | `.env`, volumenes Docker y datos locales | Configuracion y estado operativo | Preservar; no forman parte de la limpieza automatica |
 
-`facturaof1-web` y `of1-admin-web` tambien mantienen scripts y dependencias de
-Capacitor. `src/utils/downloadFile.ts` importa `@capacitor/core`,
-`@capacitor/filesystem` y `@capacitor/share`; retirar Android requiere adaptar
-ese codigo y actualizar `package.json` y el lockfile, no solo borrar la carpeta.
+Los scripts y dependencias Capacitor se retiraron de ERP y Admin junto con las
+copias Android. `src/utils/downloadFile.ts` usa descarga de navegador en esos
+dos productos; Firmador conserva su flujo nativo.
 
 ## Orden para retirar el legado
 

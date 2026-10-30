@@ -1,5 +1,16 @@
 # Implementation progress
 
+## Local repository cutover - 2026-10-30
+
+The six extracted projects have initial local commits and their own CI files.
+The root legacy source, old CI, fixtures, and deployment files were removed
+after source comparison and SHA-256 checks of ignored rollback artifacts. The
+deployment scripts, staging Compose, OpenSpec and local Python environment now
+live under `facturaof1-back/`. The root has the six project directories plus
+shared `.env`, its example, README, `.gitignore` and Git history. See
+`cutover-evidence.md` for the checks and remaining runtime gates. No remote
+was configured and no database migration was applied.
+
 ## Cleanup audit - 2026-10-30
 
 The detailed inventory is in `cleanup-audit.md`. It confirms that the extracted

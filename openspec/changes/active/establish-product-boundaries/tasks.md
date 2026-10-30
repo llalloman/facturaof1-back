@@ -35,9 +35,12 @@
       the historical POS guide in the extracted POS project.
 - [x] Reconcile extracted backend domain source and merge the Automation
       migration branches; pass static checks and database-free tests.
-- [ ] Reconcile extracted source and migration histories with the tracked
-      monolith, then create initial commits and register approved remotes in
-      the six existing Git roots before publishing.
+- [x] Reconcile extracted source and migration histories with the tracked
+      monolith and create initial local commits in the six Git roots.
+- [x] Move deployment tools, OpenSpec and the Python environment into the
+      backend project; retire the old root source after preserving rollback
+      artifacts and its Git history.
+- [ ] Register approved remotes for the six Git roots before publishing.
 - [ ] Extract the Solicitudes de Firma source into its planned repository.
 - [x] Build the extracted API image, start it using the designated primary
       environment file, bind it to loopback, and verify its HTTP health route.

@@ -70,18 +70,17 @@ shared database.
 - `facturaof1-pos`: independent Electron desktop artifact; it is not required to
   run in Docker for production distribution.
 - `of1-automation`: independent n8n + WhatsApp Gateway project under
-  `of1-automation/docker-compose.yml`. The previous `automation/` directory is
-  retained temporarily as a compatibility/source archive while the new project
-  is validated.
+  `of1-automation/docker-compose.yml`. Historical docs and ignored n8n backups
+  were preserved in that project before removing the old root directory.
 - `backend-staging`: optional isolated PostgreSQL/Redis/API stack for
   integration validation; it never consumes the production `.env`.
 
 ## Safe rollout
 
 Build and run one product compose at a time. Use a staging API URL first, then
-deploy the artifact beside the current frontend. The legacy root checkout
-remains available for rollback until the extracted Git roots have reviewed
-initial commits/remotes and their image/runtime checks pass.
+deploy the artifact beside the current frontend. The original root Git commit
+`30454d8` preserves the legacy source, and local rollback artifacts are kept
+in the extracted projects. Image and runtime checks remain deployment gates.
 
 Each web artifact receives its API URL at build time through `VITE_API_URL`.
 The optional `VITE_FACTURAOF1_URL`, `VITE_OF1_ADMIN_URL`, and

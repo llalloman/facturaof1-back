@@ -58,3 +58,12 @@ check`.
 
 El build y arranque de imagenes UI siguen pendientes por la confianza del
 certificado de Docker Hub. No se aplicaron migraciones ni se tocaron volumenes.
+
+## Retiro local completado
+
+Tras estas verificaciones se eliminaron de la raiz `apps/`, `config/`,
+`automation/`, `fixtures/`, `web-admin/`, `pos-client/`, `.github/` y `.agents/`.
+Los archivos sueltos del despliegue anterior tambien se copiaron al backend y
+se compararon por SHA-256 antes de retirarlos. La raiz conserva solo los seis
+proyectos independientes, `.env`, `.env.example`, `.gitignore`, `README.md` y
+su historial Git. No se publico ningun repositorio ni se aplicaron migraciones.
