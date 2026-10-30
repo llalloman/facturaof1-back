@@ -51,11 +51,14 @@ tiene remoto. `facturaof1-firmas` es el septimo repositorio
 objetivo y su codigo continua temporalmente dentro del frontend vigente.
 
 Los repositorios API y UI web contienen Dockerfile y Compose independientes.
-La configuracion de Compose valida la definicion; para acreditar que un
-producto funciona tambien se debe registrar por separado el build de imagen,
-el arranque, el health check y la respuesta HTTP. Los Compose locales y el
-runbook de desarrollo estan en `deployments/README.md` y en los README de cada
-repositorio.
+El build de imagen, el arranque, el health check y la respuesta HTTP locales
+pasaron para el API y las tres UIs web independientes. Esto acredita el
+despliegue local; el flujo funcional completo y el staging siguen sus propios
+controles. Los Compose locales y el runbook de desarrollo estan en
+`deployments/README.md` y en los README de cada repositorio.
+La imagen del gateway de Automation tambien se construyo. La base seleccionada
+por el `.env` principal tiene 19 migraciones pendientes segun `migrate --plan`;
+no se aplicaron durante esta verificacion.
 
 El commit original `30454d8` conserva el codigo historico. Los remotos, la
 verificacion de staging de migraciones, la extraccion de Solicitudes de Firma

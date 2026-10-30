@@ -51,13 +51,20 @@ check`.
 - Admin web: 49 pruebas y build pasaron.
 - Firmador web: 49 pruebas y build pasaron.
 - POS Electron: build Vite paso; empaquetado Electron pendiente.
-- Automation: prueba de identidad del gateway y `docker compose config --quiet`
-  pasaron; flujo n8n/WhatsApp real pendiente.
+- Automation: prueba de identidad del gateway, `docker compose config --quiet`
+  y build de la imagen WhatsApp gateway pasaron; flujo n8n/WhatsApp real pendiente.
 - Compose API local y staging: `docker compose config --quiet` paso desde la
   nueva carpeta `facturaof1-back/deployments/`.
 
-El build y arranque de imagenes UI siguen pendientes por la confianza del
-certificado de Docker Hub. No se aplicaron migraciones ni se tocaron volumenes.
+Las tres imagenes UI y la imagen API se construyeron despues de la limpieza.
+Los cuatro contenedores iniciaron por separado y reportaron `healthy`.
+El API y las tres UIs respondieron HTTP 200 en los puertos locales 18000,
+5176, 5177 y 5178. CORS y `SELECT 1` pasaron. No se aplicaron migraciones
+ni se tocaron volumenes. El flujo real de Automation y la aplicacion de
+migraciones siguen pendientes de staging.
+`migrate --plan` en el contenedor mostro 19 migraciones pendientes en la base
+configurada por el `.env` principal. No deben aplicarse sin respaldo y una
+ventana de migracion controlada.
 
 ## Retiro local completado
 

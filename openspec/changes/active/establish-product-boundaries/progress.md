@@ -1,5 +1,22 @@
 # Implementation progress
 
+## Independent Docker runtime - 2026-10-30
+
+The API and all three web images built successfully after the workspace
+cleanup. The API container was recreated with the reconciled source; all four
+containers report healthy. `GET /api/health/` and all three UI roots returned
+HTTP 200 on loopback ports 18000, 5176, 5177 and 5178. Each UI's
+`build-info.json` reported its distinct target and the shared local API URL.
+CORS preflights for all three origins returned HTTP 204, and `SELECT 1` from
+the running API confirmed database connectivity without reading business data.
+
+Read-only `showmigrations` in the running API shows Automation handoff
+`0005`/`0006` and Firmas `0015` applied, while Automation webhook `0005` through
+`0009` and merge `0010` remain unapplied. Read-only `migrate --plan` lists 19
+pending migrations on the database selected by the primary `.env`. No migration
+was executed. The Automation gateway image built successfully; the live
+n8n/WhatsApp flow and the Electron installer remain untested.
+
 ## Local repository cutover - 2026-10-30
 
 The six extracted projects have initial local commits and their own CI files.

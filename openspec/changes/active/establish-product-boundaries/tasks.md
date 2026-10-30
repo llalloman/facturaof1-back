@@ -44,9 +44,11 @@
 - [ ] Extract the Solicitudes de Firma source into its planned repository.
 - [x] Build the extracted API image, start it using the designated primary
       environment file, bind it to loopback, and verify its HTTP health route.
-- [ ] Build each extracted UI Docker image and record the result.
-- [ ] Start/stop each Compose project independently and verify health/HTTP
+- [x] Build each extracted UI Docker image and record the result.
+- [x] Start each web Compose project independently and verify local health/HTTP
       responses against the shared local API.
+- [ ] Validate the pending migration plan against an approved staging database
+      before applying it to the database configured in the primary `.env`.
 
 ## Backend
 
@@ -113,6 +115,8 @@
 
 ## Automation
 
+- [x] Build the isolated WhatsApp gateway image and validate its Compose file.
+- [ ] Verify the live n8n/WhatsApp flow in a controlled environment.
 - [x] Version the API/event contract.
 - [x] Add service authentication and idempotency keys.
 - [x] Define event acknowledgement, retry, and dead-letter behavior.
