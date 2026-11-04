@@ -38,7 +38,7 @@ services:
       - ${BACKEND_RUNTIME_ENV_FILE:-../.env}
     environment:
       PORT: 8000
-      ALLOWED_HOSTS: localhost,127.0.0.1,back
+      ALLOWED_HOSTS: localhost,127.0.0.1,back,host.docker.internal
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178
       CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178
     ports:

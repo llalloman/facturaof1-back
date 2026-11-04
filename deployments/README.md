@@ -43,6 +43,20 @@ docker compose --env-file ..\.env up -d --build
 # Published at http://localhost:5178
 ```
 
+The independent Automation stack uses the same root `.env` for Compose
+interpolation. It starts its own PostgreSQL, Redis, n8n and WhatsApp gateway:
+
+```powershell
+cd ..\of1-automation
+docker compose --env-file ..\.env up -d --build
+docker compose --env-file ..\.env ps
+# n8n: http://localhost:5678 ; gateway health: http://localhost:8081/health
+```
+
+Its n8n encryption key must match the existing n8n data volume. The gateway
+reports `ready:false` until a WhatsApp session is linked. Do not run the
+backend migration service as part of this startup.
+
 The root `.env` now supplies `VITE_API_URL=http://localhost:18000/api` to each
 frontend build. Compose passes only that selected build argument into the
 frontend; it does not copy the API secrets into the web artifact. Inspect and
