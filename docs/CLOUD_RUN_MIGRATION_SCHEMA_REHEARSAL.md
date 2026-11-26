@@ -36,6 +36,18 @@ Las migraciones del commit `71fb41cb2390824e70d25ec5f1d2193bc683d254` establecen
 - Se hizo `POST /api/auth/login/` con el cliente HTTP de Django, la imagen local corregida y un usuario sintético creado en una transacción de la rama de prueba. Respondió HTTP 200, emitió `access` y `refresh` y devolvió 1 membresía y 1 acceso de plataforma. El usuario, el acceso, la membresía y la actualización de `last_login` se revirtieron al final de la transacción. No se mostraron tokens ni se usaron contraseñas reales.
 - No se ha creado ni desplegado una nueva revisión de Cloud Run, aplicado migraciones a producción, cambiado tráfico ni detenido la VM por este ajuste.
 
+## Estado de Cloud Run observado el 2026-11-26
+
+| Servicio | Revisión con 100 % de tráfico | Candidata con 0 % |
+| --- | --- | --- |
+| `facturaof1-back` | `facturaof1-back-00007-mpn` | `facturaof1-back-00009-wib` |
+| `facturaof1-web` | `facturaof1-web-00003-cbt` | `facturaof1-web-00006-daj` |
+| `facturaof1-firmador` | `facturaof1-firmador-00001-dlw` | `facturaof1-firmador-00002-xit` |
+| `facturaof1-firmas` | `facturaof1-firmas-00001-n4b` | `facturaof1-firmas-00002-woh` |
+| `of1-admin-web` | `of1-admin-web-00001-qgl` | `of1-admin-web-00002-nok` |
+
+La candidata del backend usa todavía la imagen `sha256:34874a97539afef60b34acb51f15361b88702304f4b99135c3230bbcf9415921`, construida antes del commit `71fb41c`. No se debe usar esa imagen para migrar producción porque no contiene los defaults PostgreSQL añadidos. Los cuatro frontends no tienen un binding `allUsers` con `roles/run.invoker`; actualmente requieren identidad de Google Cloud y no son accesibles directamente por un navegador público. El backend debe conservar su autenticación de Cloud Run; los frontends usan sus identidades de servicio para invocarlo mediante proxy.
+
 ## Comprobaciones aún pendientes
 
 - Verificar el login y la navegación con un navegador contra una revisión candidata de Cloud Run, usando una cuenta autorizada para prueba. El ensayo HTTP local sí cubrió contraseña, emisión de tokens y permisos poblados; no cubrió proxy, IAM, cookies, enlaces entre frontends ni experiencia visual.
@@ -49,5 +61,14 @@ Las migraciones del commit `71fb41cb2390824e70d25ec5f1d2193bc683d254` establecen
 3. Preparar las comprobaciones de login y procesos de Automation, y el procedimiento de reversión. El esquema de PostgreSQL no se revierte simplemente cambiando el tráfico de Cloud Run.
 4. Coordinar la rotación de la credencial de producción si la contraseña expuesta al mostrar la primera URL de la rama de prueba era la heredada del padre. La rotación de la rama de prueba no cambia la de `production`.
 5. Obtener autorización explícita antes de migrar Neon producción, cambiar tráfico, detener el backend de la VM o modificar infraestructura facturable.
+
+## Orden propuesto para el paso a Cloud Run
+
+1. Publicar esta rama de corrección y llevarla a `main` solamente cuando se autorice el build y despliegue automático de una nueva candidata del backend. El `cloudbuild.run.yaml` no ejecuta migraciones y usa `--no-traffic`.
+2. Comprobar que la candidata nueva contiene los cambios del commit `71fb41c` y mantiene 0 % de tráfico. No usar para producción el digest anterior mencionado arriba.
+3. Registrar el estado de Neon producción y crear un punto de recuperación antes de migrar. Ejecutar las migraciones desde la imagen nueva, con conexión directa a la base de producción, únicamente dentro de una ventana aprobada. La migración `empresas.0011` completará el RUC de proveedor en tres empresas según la observación previa.
+4. Comprobar 168 migraciones, tablas de usuarios y defaults en producción; revisar login, escrituras y logs del backend antiguo en la VM mientras sigue atendiendo. Confirmar también los procesos de n8n y WhatsApp Gateway, que permanecen en la VM.
+5. Probar las candidatas de Cloud Run con identidad y flujos reales controlados; después decidir la habilitación pública **solo de los frontends** y el cambio gradual de tráfico. El backend permanece privado y el proxy usa invocación entre servicios.
+6. Apagar el backend antiguo de la VM únicamente después de comprobar la operación de Cloud Run. Mantener Automation y su persistencia en la VM. La recuperación de Neon requiere un procedimiento coordinado: restaurar un punto anterior puede descartar escrituras posteriores y no se sustituye por un simple cambio de revisión.
 
 Referencias: [migraciones de Django 4.2](https://docs.djangoproject.com/en/4.2/topics/migrations/), [operaciones de migración y defaults](https://docs.djangoproject.com/en/4.2/ref/migration-operations/), [ramas de Neon](https://neon.com/docs/manage/branches).
