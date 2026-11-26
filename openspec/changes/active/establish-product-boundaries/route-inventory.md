@@ -11,12 +11,22 @@
 ## OF1 Solutions platform administration
 
 `/empresas`, `/suscripciones-admin`, `/matriz-permisos`, `/catalogo-modulos`,
-`/firmas-electronicas`, `/firmas-electronicas/precios`, `/firmador-admin`,
-`/automation/leads`.
+`/firmador-admin`, `/automation/leads`.
 
-These routes remain in the current application during the migration but are
-classified and filtered by `productTarget`. They are candidates for the
-independent OF1 Admin artifact.
+These routes remain in the corporate console and are filtered by
+`productTarget`.
+
+## Solicitudes de Firma
+
+`/solicitar-firma-electronica`, `/solicitar-firma-electronica/pago-confirmado`,
+`/solicitar-firma-electronica/pago-cancelado`,
+`/solicitar-firma-electronica/pago-error`,
+`/firmas-electronicas`, `/firmas-electronicas/precios`,
+`/firmas-electronicas/promociones`, `/firmas-electronicas/cupones`.
+
+These routes belong to the independent `facturaof1-firmas` UI. Its frontend
+uses the central API; requests, payments, documents and permission checks
+remain owned by `facturaof1-back`.
 
 ## Firmador
 
@@ -27,7 +37,7 @@ platform administration state implicitly.
 ## Public/shared
 
 `/login`, `/registro`, `/bienvenida`, `/onboarding`, password recovery,
-verification, terms, privacy, demo, and signature request routes.
+verification, terms, privacy, and demo.
 
 ## Acceptance checks
 

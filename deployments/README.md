@@ -41,6 +41,10 @@ docker compose --env-file ..\.env up -d --build
 cd ..\facturaof1-firmador
 docker compose --env-file ..\.env up -d --build
 # Published at http://localhost:5178
+
+cd ..\facturaof1-firmas
+docker compose --env-file ..\.env up -d --build
+# Published at http://localhost:5179
 ```
 
 The independent Automation stack uses the same root `.env` for Compose
@@ -80,6 +84,8 @@ shared database.
 
 - `facturaof1-web`: FacturaOF1 product artifact.
 - `facturaof1-firmador`: independent OF1 Firmador product artifact.
+- `facturaof1-firmas`: independent UI for signature requests, payment follow-up,
+  pricing and commercial administration.
 - `of1-admin-web`: OF1 Solutions administration artifact.
 - `facturaof1-pos`: independent Electron desktop artifact; it is not required to
   run in Docker for production distribution.

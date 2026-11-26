@@ -7,7 +7,8 @@ repositories, not only as Docker services in one repository. The backend SHALL
 remain a separate repository and the only operational source of truth.
 
 The repositories are `facturaof1-back`, `facturaof1-web`, `facturaof1-pos`,
-`facturaof1-firmador`, `of1-automation`, and `of1-admin-web`.
+`facturaof1-firmador`, `facturaof1-firmas`, `of1-automation`, and
+`of1-admin-web`.
 
 `facturaof1-web` incluye el POS web. `facturaof1-pos` contiene únicamente el
 cliente Electron de escritorio y su sincronización offline; no se crea un
@@ -32,7 +33,7 @@ The project SHALL produce independent frontend builds and containers for:
   required web container.
 - Automation operations, if a dedicated UI is introduced.
 
-The three web products now have product-specific source folders, Dockerfiles,
+The four web products now have product-specific source folders, Dockerfiles,
 and Compose files. The legacy root frontend and Compose remain rollback
 artifacts until the extracted Git roots have reviewed initial commits/remotes
 and the new images pass build/runtime checks.

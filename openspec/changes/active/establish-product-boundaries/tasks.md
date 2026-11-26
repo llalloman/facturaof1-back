@@ -36,12 +36,12 @@
 - [x] Reconcile extracted backend domain source and merge the Automation
       migration branches; pass static checks and database-free tests.
 - [x] Reconcile extracted source and migration histories with the tracked
-      monolith and create initial local commits in the six Git roots.
+      monolith and create initial local commits in the seven Git roots.
 - [x] Move deployment tools, OpenSpec and the Python environment into the
       backend project; retire the old root source after preserving rollback
       artifacts and its Git history.
-- [ ] Register approved remotes for the six Git roots before publishing.
-- [ ] Extract the Solicitudes de Firma source into its planned repository.
+- [ ] Register approved remotes for the seven Git roots before publishing.
+- [x] Extract the Solicitudes de Firma UI into `facturaof1-firmas` with its own Dockerfile, Compose project and independent build.
 - [x] Build the extracted API image, start it using the designated primary
       environment file, bind it to loopback, and verify its HTTP health route.
 - [x] Build each extracted UI Docker image and record the result.

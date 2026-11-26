@@ -1,0 +1,51 @@
+# Trigger: push to the deployment branch of the facturaof1-back repository.
+# Database migrations are never executed by this build or by container startup.
+substitutions:
+  _REGION: us-central1
+  _ARTIFACT_REPOSITORY: cloud-run-source-deploy
+  _SERVICE: facturaof1-back
+
+steps:
+  - id: syntax
+    name: python:3.11-slim
+    entrypoint: python
+    args:
+      - -m
+      - compileall
+      - -q
+      - apps
+      - config
+      - manage.py
+
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_ARTIFACT_REPOSITORY}/${_SERVICE}:$COMMIT_SHA
+      - .
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_ARTIFACT_REPOSITORY}/${_SERVICE}:$COMMIT_SHA
+
+  - id: deploy-candidate
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_ARTIFACT_REPOSITORY}/${_SERVICE}:$COMMIT_SHA
+      - --region=${_REGION}
+      - --no-traffic
+      - --tag=ci-candidate
+      - --quiet
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_ARTIFACT_REPOSITORY}/${_SERVICE}:$COMMIT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY

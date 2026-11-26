@@ -43,26 +43,30 @@ objetivo utiliza siete repositorios independientes:
 
 ## Estado actual
 
-El checkout contiene seis carpetas de codigo extraidas: `facturaof1-back`,
-`facturaof1-web`, `facturaof1-pos`, `facturaof1-firmador`, `of1-admin-web` y
-`of1-automation`. Cada carpeta tiene su propio `.git` y `git rev-parse`
-resuelve a esa misma carpeta. Los seis tienen primer commit local, pero ninguno
-tiene remoto. `facturaof1-firmas` es el septimo repositorio
-objetivo y su codigo continua temporalmente dentro del frontend vigente.
+El checkout contiene siete carpetas de codigo extraidas: `facturaof1-back`,
+`facturaof1-web`, `facturaof1-pos`, `facturaof1-firmador`, `of1-admin-web`,
+`facturaof1-firmas` y `of1-automation`. `facturaof1-firmas` contiene el
+formulario publico, pagos de retorno y administracion de solicitudes, precios,
+promociones y cupones. Su Compose independiente publica la UI en
+`localhost:5179` y consume el API central mediante `VITE_API_URL`. El backend
+sigue siendo dueño de solicitudes, pagos y permisos. Cada carpeta tiene un
+remoto `origin` hacia el repositorio publico de su mismo nombre en `llalloman`.
+El primer push de codigo sigue pendiente.
 
 Los repositorios API y UI web contienen Dockerfile y Compose independientes.
 El build de imagen, el arranque, el health check y la respuesta HTTP locales
-pasaron para el API y las tres UIs web independientes. Esto acredita el
-despliegue local; el flujo funcional completo y el staging siguen sus propios
-controles. Los Compose locales y el runbook de desarrollo estan en
+pasaron para el API y las UIs independientes; Firmas responde en
+`http://localhost:5179` y el API permite CORS desde ese origen. Esto acredita
+el despliegue local; el flujo funcional completo y el staging siguen sus
+propios controles. Los Compose locales y el runbook de desarrollo estan en
 `deployments/README.md` y en los README de cada repositorio.
 La imagen del gateway de Automation tambien se construyo. La base seleccionada
 por el `.env` principal tiene 19 migraciones pendientes segun `migrate --plan`;
 no se aplicaron durante esta verificacion.
 
-El commit original `30454d8` conserva el codigo historico. Los remotos, la
-verificacion de staging de migraciones, la extraccion de Solicitudes de Firma
-y el corte de despliegue siguen pendientes. La evidencia local para retirar
+El commit original `30454d8` conserva el codigo historico. La publicacion,
+la verificacion de staging de migraciones y el corte de despliegue siguen
+pendientes. La evidencia local para retirar
 las carpetas antiguas esta en
 `openspec/changes/active/establish-product-boundaries/cutover-evidence.md`.
 

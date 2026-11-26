@@ -48,3 +48,5 @@ integracion con PostgreSQL se ejecutan mediante el runbook de staging.
 
 El historial de separacion y los limites de cada producto estan en
 [openspec/repository-topology.md](openspec/repository-topology.md).
+La publicacion de los siete repositorios y los cinco triggers de Cloud Run se
+describe en [docs/CLOUD_RUN_CICD.md](docs/CLOUD_RUN_CICD.md).

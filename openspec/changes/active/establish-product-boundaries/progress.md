@@ -866,3 +866,18 @@ is restricted to signing and public validation flows. POS Electron remains in
 builds passed for all three artifacts. Vitest could not be completed in the
 temporary containers because it remained without output, so those tests are
 not recorded as passed.
+
+Extracted `facturaof1-firmas` as a seventh local Git repository with its own
+React/Vite entry point, Dockerfile, Compose project and build contract. It owns
+the public signature request and payment-result views plus request, price,
+promotion and coupon administration UI; `facturaof1-back/apps/firmas` remains
+the data and permission owner. Its Compose publishes `127.0.0.1:5179` and passes
+`VITE_API_URL` and public product URLs to the UI build. Legacy signature URLs in
+the other three UIs redirect to the independent Firms host.
+
+Local verification passed: the Firms production build, Docker image build,
+Compose startup and `http://localhost:5179/` HTTP 200. The API container was
+recreated without migrations; its health route returned HTTP 200 and an
+OPTIONS preflight from `http://localhost:5179` returned 204 with the expected
+`Access-Control-Allow-Origin`. Authentication and business flows still depend
+on the current central database schema and user permissions.
