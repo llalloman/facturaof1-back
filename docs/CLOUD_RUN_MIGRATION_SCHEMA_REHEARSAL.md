@@ -11,9 +11,9 @@ Fecha de revisión: 2026-11-26. Proyecto GCP: `neon-cooler-492817-q6`.
 - En la VM `svr-of1solutions` sigue activo el contenedor `facturaof1-back`, además de n8n, WhatsApp Gateway, PostgreSQL y Redis de Automation. El código del backend de la VM no contiene los campos nuevos indicados abajo.
 - Las cuatro columnas nuevas son `NOT NULL` y quedaron sin default en PostgreSQL en el primer ensayo. Un insert desde el ORM anterior que omita esas columnas puede fallar aunque los modelos nuevos tengan `default` en Python.
 
-## Compatibilidad preparada en el código local
+## Compatibilidad de la rama `fix/cloudrun-legacy-insert-defaults`
 
-Las migraciones locales ahora establecen un default de base de datos, en la misma migración que agrega la columna, para las escrituras del backend anterior:
+Las migraciones del commit `71fb41cb2390824e70d25ec5f1d2193bc683d254` establecen un default de base de datos, en la misma migración que agrega la columna, para las escrituras del backend anterior:
 
 | Tabla | Columna | Default PostgreSQL |
 | --- | --- | --- |
@@ -24,19 +24,28 @@ Las migraciones locales ahora establecen un default de base de datos, en la mism
 
 `empresas.0010` reafirma el default tras alterar la definición del campo. Los cambios se limitan a PostgreSQL; otros motores conservan el comportamiento de Django. No cambian los modelos ni las migraciones ya aplicadas en producción.
 
-## Estado de validación y siguiente ensayo
+## Validación de la versión corregida
 
 - Verificado localmente: compilación sintáctica de los cinco archivos modificados y `git diff --check`.
-- Pendiente: ensayar esta versión modificada desde el estado de 149 migraciones en una rama Neon aislada, comprobar los cuatro defaults en `information_schema.columns` y ejercer un insert compatible con el modelo antiguo dentro de una transacción reversible.
-- La rama `cloudrun-migration-test` ya aplicó las versiones anteriores de esas migraciones; ejecutar `migrate` otra vez allí **no** validaría el cambio. Se requiere restablecer esa rama desde su padre o crear una nueva rama temporal desde `production`.
-- Pendiente: validar la construcción de respuesta de login con un usuario de prueba, los permisos multiempresa y los flujos representativos sin enviar correo real ni comprobantes al SRI.
-- No se ha hecho push, creado una imagen nueva, desplegado una revisión nueva ni aplicado migraciones a producción por estos ajustes.
+- La rama está publicada en `llalloman/facturaof1-back`. GitHub Actions Backend CI completó correctamente para `71fb41c` (run `45899890527`). Cloud Build no se activó porque su disparador escucha `main`.
+- Se restableció `cloudrun-migration-test` desde `production` y se comprobó que volvía a 149 migraciones. Se construyó en Cloud Shell la imagen local `facturaof1-back:migration-defaults-71fb41c` desde esa rama y `migrate --plan` mostró las 19 operaciones esperadas.
+- Antes de ejecutar `migrate --noinput`, un guard comprobó la base `neondb`, el endpoint directo específico de la rama de prueba, su diferencia respecto del endpoint de producción y las 149 migraciones iniciales. Las 19 migraciones terminaron `OK`.
+- Después del ensayo: rama de prueba 168 migraciones y producción 149. `information_schema.columns` confirmó las cuatro columnas `NOT NULL` con defaults PostgreSQL `true`, `'v1'::character varying`, `false` y `false`, respectivamente.
+- Un `INSERT` directo en `automation_webhook_events`, omitiendo `contract_version` y `dispatch_en_curso` como el modelo anterior, devolvió `v1` y `False`. Se hizo `ROLLBACK`; el evento de prueba no quedó guardado.
+- `_user_dict` del backend nuevo se ejecutó contra la rama migrada en una conexión de solo lectura y construyó los datos del usuario activo seleccionado, sin error de tablas ausentes. Ese usuario tenía 0 accesos de plataforma y 0 membresías.
+- No se ha creado ni desplegado una nueva revisión de Cloud Run, aplicado migraciones a producción, cambiado tráfico ni detenido la VM por este ajuste.
+
+## Comprobaciones aún pendientes
+
+- Probar el login HTTP completo con una cuenta de prueba y verificar una cuenta que tenga membresías y accesos de plataforma. La llamada a `_user_dict` no comprueba contraseña, emisión de token ni permisos poblados.
+- Probar flujos representativos de facturación y Automation sin enviar correos reales, webhooks externos ni comprobantes al SRI.
+- Confirmar en el despliegue final que el artefacto de migración proviene de `71fb41c` o de un commit descendiente que conserva estos cambios. Un `migrate` con la imagen anterior dejaría las columnas sin defaults.
 
 ## Condiciones antes de actualizar producción
 
-1. Repetir el ensayo con el código corregido y verificar que el backend antiguo de la VM pueda seguir escribiendo.
+1. Tomar un punto de recuperación de Neon producción y registrar las 149 migraciones y las 3 empresas con RUC de proveedor vacío antes de cualquier actualización. Un cambio en producción requiere una ventana coordinada con la VM.
 2. Revisar el efecto comercial de `empresas.0011` sobre las 3 empresas y aprobarlo expresamente.
-3. Preparar respaldo, ventana de cambio, comprobaciones de login y procesos de Automation, y procedimiento de reversión. El esquema de PostgreSQL no se revierte simplemente cambiando el tráfico de Cloud Run.
+3. Preparar las comprobaciones de login y procesos de Automation, y el procedimiento de reversión. El esquema de PostgreSQL no se revierte simplemente cambiando el tráfico de Cloud Run.
 4. Coordinar la rotación de la credencial de producción si la contraseña expuesta al mostrar la primera URL de la rama de prueba era la heredada del padre. La rotación de la rama de prueba no cambia la de `production`.
 5. Obtener autorización explícita antes de migrar Neon producción, cambiar tráfico, detener el backend de la VM o modificar infraestructura facturable.
 
