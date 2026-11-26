@@ -3,6 +3,14 @@
 from django.db import migrations, models
 
 
+def set_legacy_insert_default(apps, schema_editor):
+    if schema_editor.connection.vendor == 'postgresql':
+        schema_editor.execute(
+            'ALTER TABLE "facturacion_comprobanteelectronico" '
+            'ALTER COLUMN "procesamiento_en_curso" SET DEFAULT FALSE'
+        )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -15,4 +23,5 @@ class Migration(migrations.Migration):
             name='procesamiento_en_curso',
             field=models.BooleanField(db_index=True, default=False),
         ),
+        migrations.RunPython(set_legacy_insert_default, migrations.RunPython.noop),
     ]

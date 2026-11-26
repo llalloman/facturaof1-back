@@ -3,6 +3,14 @@
 from django.db import migrations, models
 
 
+def set_legacy_insert_default(apps, schema_editor):
+    if schema_editor.connection.vendor == 'postgresql':
+        schema_editor.execute(
+            'ALTER TABLE "automation_webhook_events" '
+            'ALTER COLUMN "dispatch_en_curso" SET DEFAULT FALSE'
+        )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -15,4 +23,5 @@ class Migration(migrations.Migration):
             name='dispatch_en_curso',
             field=models.BooleanField(db_index=True, default=False, help_text='Claim atómico para evitar despachos concurrentes; no es un estado funcional.', verbose_name='despacho en curso'),
         ),
+        migrations.RunPython(set_legacy_insert_default, migrations.RunPython.noop),
     ]
