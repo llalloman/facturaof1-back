@@ -33,11 +33,12 @@ Las migraciones del commit `71fb41cb2390824e70d25ec5f1d2193bc683d254` establecen
 - Después del ensayo: rama de prueba 168 migraciones y producción 149. `information_schema.columns` confirmó las cuatro columnas `NOT NULL` con defaults PostgreSQL `true`, `'v1'::character varying`, `false` y `false`, respectivamente.
 - Un `INSERT` directo en `automation_webhook_events`, omitiendo `contract_version` y `dispatch_en_curso` como el modelo anterior, devolvió `v1` y `False`. Se hizo `ROLLBACK`; el evento de prueba no quedó guardado.
 - `_user_dict` del backend nuevo se ejecutó contra la rama migrada en una conexión de solo lectura y construyó los datos del usuario activo seleccionado, sin error de tablas ausentes. Ese usuario tenía 0 accesos de plataforma y 0 membresías.
+- Se hizo `POST /api/auth/login/` con el cliente HTTP de Django, la imagen local corregida y un usuario sintético creado en una transacción de la rama de prueba. Respondió HTTP 200, emitió `access` y `refresh` y devolvió 1 membresía y 1 acceso de plataforma. El usuario, el acceso, la membresía y la actualización de `last_login` se revirtieron al final de la transacción. No se mostraron tokens ni se usaron contraseñas reales.
 - No se ha creado ni desplegado una nueva revisión de Cloud Run, aplicado migraciones a producción, cambiado tráfico ni detenido la VM por este ajuste.
 
 ## Comprobaciones aún pendientes
 
-- Probar el login HTTP completo con una cuenta de prueba y verificar una cuenta que tenga membresías y accesos de plataforma. La llamada a `_user_dict` no comprueba contraseña, emisión de token ni permisos poblados.
+- Verificar el login y la navegación con un navegador contra una revisión candidata de Cloud Run, usando una cuenta autorizada para prueba. El ensayo HTTP local sí cubrió contraseña, emisión de tokens y permisos poblados; no cubrió proxy, IAM, cookies, enlaces entre frontends ni experiencia visual.
 - Probar flujos representativos de facturación y Automation sin enviar correos reales, webhooks externos ni comprobantes al SRI.
 - Confirmar en el despliegue final que el artefacto de migración proviene de `71fb41c` o de un commit descendiente que conserva estos cambios. Un `migrate` con la imagen anterior dejaría las columnas sin defaults.
 
