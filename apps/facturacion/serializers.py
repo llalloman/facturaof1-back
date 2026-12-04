@@ -98,6 +98,11 @@ class FacturaSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         empresa = active_empresa(self.context.get('request'))
+        fecha_input = attrs.get('fecha_emision_input')
+        if fecha_input and fecha_input > timezone.localdate():
+            raise serializers.ValidationError({
+                'fecha_emision_input': 'La fecha de emisión no puede ser posterior a hoy.'
+            })
         cliente = attrs.get('cliente') or getattr(self.instance, 'cliente', None)
         detalles_input = attrs.get('detalles_input', [])
         total_estimado = sum(

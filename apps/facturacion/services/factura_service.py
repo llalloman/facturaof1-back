@@ -582,11 +582,10 @@ def _procesar_factura_sri_claimed(factura):
         result['estado'] = comprobante.estado
 
     # ── Regla SRI: la fecha del comprobante debe ser la del día de envío ──────
-    # Si la fecha de emisión es de un día anterior, actualizarla a hoy antes
-    # de regenerar el XML, porque el SRI rechaza comprobantes con fecha pasada.
+    # Corregir fechas anteriores o futuras antes de regenerar el XML y la clave.
     today = timezone.localdate()
     fecha_emision_local = timezone.localtime(comprobante.fecha_emision).date()
-    if fecha_emision_local < today:
+    if fecha_emision_local != today:
         from datetime import datetime, time as dt_time
         tz = timezone.get_current_timezone()
         nueva_fecha = timezone.make_aware(

@@ -299,7 +299,9 @@ def aplicar_pago_firma_a_ventas(pago_online, firma_payment, *, cuenta_bancaria=N
         observaciones=(
             f'Venta generada por pago de firma {solicitud.request_number}. '
             f'Método: {pago_online.get_metodo_display()}. '
-            f'Precio normal: ${regular_amount}. Descuento aplicado: ${solicitud.discount_amount or Decimal("0.00")}. '
+            f'Precio normal con IVA: ${regular_amount}. '
+            f'Descuento antes de IVA: ${discount_subtotal}. '
+            f'Ahorro total con IVA: ${money(regular_amount - final_amount)}. '
             f'Recargo transacción registrado en PagoOnline: ${pago_online.processing_fee} + IVA ${pago_online.processing_fee_tax}.'
         ),
         fecha_venta=firma_payment.paid_at or pago_online.confirmed_at or timezone.now(),
