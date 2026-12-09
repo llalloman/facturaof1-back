@@ -5,6 +5,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from django.conf import settings
@@ -122,7 +124,7 @@ def _user_dict(user, empresa=None):
     ).data
     return {
         'id': user.id,
-        'username': user.email,
+        'username': user.login_username or user.email,
         'email': user.email,
         'first_name': user.first_name,
         'last_name': user.last_name,
@@ -153,6 +155,36 @@ class LoginRateThrottle(AnonRateThrottle):
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
     throttle_classes = [LoginRateThrottle]
+
+
+class AdminLoginSerializer(serializers.Serializer):
+    """Autenticación por alias reservada a usuarios con acceso de plataforma."""
+    username = serializers.CharField(max_length=50, trim_whitespace=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        from apps.core.permissions import is_platform_user
+        username = attrs['username'].strip().lower()
+        user = User.objects.filter(login_username__iexact=username, is_active=True).first()
+        if not user or not user.check_password(attrs['password']) or not is_platform_user(user):
+            raise AuthenticationFailed('Usuario o contraseña incorrectos.')
+        refresh = RefreshToken.for_user(user)
+        empresa = user.empresa if hasattr(user, 'empresa') else None
+        return {
+            'refresh': str(refresh),
+            'access': str(refresh.access_token),
+            'user': _user_dict(user, empresa),
+        }
+
+
+class AdminLoginView(TokenObtainPairView):
+    """Login del panel OF1 separado del acceso por correo de las aplicaciones."""
+    throttle_classes = [LoginRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = AdminLoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.validated_data)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

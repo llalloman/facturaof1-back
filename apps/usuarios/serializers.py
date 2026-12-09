@@ -74,7 +74,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = [
-            'id', 'email', 'first_name', 'last_name', 'nombre_completo',
+            'id', 'email', 'login_username', 'first_name', 'last_name', 'nombre_completo',
             'cedula', 'telefono', 'rol', 'empresa', 'empresa_nombre',
             'is_active', 'fecha_registro', 'ultima_actividad'
         ]
@@ -88,6 +88,22 @@ class UsuarioSerializer(serializers.ModelSerializer):
         else:
             if Usuario.objects.filter(email=value).exists():
                 raise serializers.ValidationError("Este email ya está registrado.")
+        return value
+
+    def validate_login_username(self, value):
+        value = (value or '').strip().lower()
+        if not value:
+            return None
+        import re
+        if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{2,49}', value):
+            raise serializers.ValidationError(
+                'Usa de 3 a 50 caracteres: letras minúsculas, números, punto, guion o guion bajo.'
+            )
+        queryset = Usuario.objects.filter(login_username__iexact=value)
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError('Este usuario de acceso ya está registrado.')
         return value
 
 
@@ -115,6 +131,12 @@ class UsuarioCreateSerializer(UsuarioSerializer):
         ):
             raise serializers.ValidationError({
                 'rol': 'Solo un administrador de plataforma puede crear otro SUPER_ADMIN.'
+            })
+        role = attrs.get('rol', getattr(self.instance, 'rol', None))
+        login_username = attrs.get('login_username', getattr(self.instance, 'login_username', None))
+        if role == Usuario.RolChoices.SUPER_ADMIN and not login_username:
+            raise serializers.ValidationError({
+                'login_username': 'El usuario de acceso es obligatorio para un administrador de OF1.'
             })
         return attrs
     

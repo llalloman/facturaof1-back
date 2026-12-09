@@ -47,6 +47,10 @@ class Usuario(AbstractUser):
     
     username = None  # Removemos username
     email = models.EmailField(_('email'), unique=True)
+    login_username = models.CharField(
+        _('usuario de acceso OF1'), max_length=50, unique=True, null=True, blank=True,
+        help_text=_('Alias para acceder al panel interno de OF1 Solutions.'),
+    )
     
     # Información personal
     cedula = models.CharField(_('cédula'), max_length=13, unique=True, null=True, blank=True)

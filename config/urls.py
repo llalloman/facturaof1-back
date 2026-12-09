@@ -7,7 +7,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import JsonResponse
 from apps.usuarios.auth_views import (
-    CustomTokenObtainPairView, current_user, logout, registro_empresa,
+    CustomTokenObtainPairView, AdminLoginView, current_user, logout, registro_empresa,
     verificar_email, reenviar_codigo, consultar_ruc, validar_certificado, completar_onboarding,
     recuperar_password, cambiar_password, registro_firmador,
 )
@@ -19,6 +19,7 @@ urlpatterns = [
     
     # Authentication
     path('api/auth/login/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/auth/admin-login/', AdminLoginView.as_view(), name='admin_token_obtain_pair'),
     path('api/auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/auth/me/', current_user, name='current_user'),
     path('api/auth/logout/', logout, name='logout'),
