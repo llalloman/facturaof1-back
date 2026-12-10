@@ -779,7 +779,7 @@ def _send_structured_email(subject, text_body, html_body, from_email, recipients
 
 def _notificar_solicitud_publica_plain_legacy(request, solicitud):
     documents = ', '.join(solicitud.documents.values_list('document_type', flat=True)) or 'Sin documentos'
-    admin_url = request.build_absolute_uri(f'/firmas-electronicas?solicitud={solicitud.id}')
+    admin_url = f'{settings.OF1_ADMIN_PUBLIC_BASE_URL}/firmas-electronicas?search={solicitud.request_number}'
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '') or 'info@of1solutions.com'
     email_status = {
         'admin_sent': False,
@@ -847,7 +847,7 @@ def _notificar_solicitud_publica_plain_legacy(request, solicitud):
 
 def notificar_solicitud_publica(request, solicitud):
     documents = ', '.join(solicitud.documents.values_list('document_type', flat=True)) or 'Sin documentos'
-    admin_url = request.build_absolute_uri(f'/firmas-electronicas?solicitud={solicitud.id}')
+    admin_url = f'{settings.OF1_ADMIN_PUBLIC_BASE_URL}/firmas-electronicas?search={solicitud.request_number}'
     firmador_url = (getattr(settings, 'FIRMADOR_PUBLIC_BASE_URL', '') or 'https://firmador.of1solutions.com').rstrip('/')
     whatsapp_url = 'https://api.whatsapp.com/send/?phone=593991840854'
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '') or 'info@of1solutions.com'
