@@ -4,6 +4,8 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.test import TransactionTestCase
+from django.test import override_settings
+from django.urls import reverse
 
 from apps.bancos.models import CuentaBancaria, MovimientoBancario
 from apps.empresas.models import Empresa
@@ -160,3 +162,34 @@ class SignatureOrderFlowIntegrationTests(TransactionTestCase):
 
         queryset = viewset.get_queryset()
         self.assertTrue(queryset.filter(pk=self.solicitud.id).exists())
+
+    @override_settings(PAYMENTS_DEFAULT_COMPANY_ID='')
+    def test_public_request_lists_only_of1_payment_accounts(self):
+        self.solicitud.company = None
+        self.solicitud.save(update_fields=['company'])
+        other_company = Empresa.objects.create(
+            ruc='1790000000202',
+            razon_social='Otra Empresa',
+            nombre_comercial='Otra Empresa',
+            ambiente=Empresa.AmbienteChoices.PRUEBAS,
+            direccion_matriz='Matriz otra empresa',
+            telefono='0990000202',
+            email='otra-empresa@example.com',
+        )
+        other_account = CuentaBancaria.objects.create(
+            empresa=other_company,
+            banco='Banco de Pruebas',
+            numero_cuenta='0000000202',
+            tipo=CuentaBancaria.TipoChoices.CORRIENTE,
+            activa=True,
+        )
+
+        self.client.force_login(self.platform)
+        response = self.client.get(
+            reverse('cuentas-pago-transferencia-firma'),
+            {'solicitud_id': self.solicitud.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([account['id'] for account in response.json()], [self.cuenta.id])
+        self.assertNotIn(other_account.id, [account['id'] for account in response.json()])

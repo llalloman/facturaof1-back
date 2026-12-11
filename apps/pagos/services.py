@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.pagos.models import PagoConfiguracion, PagoOnline
@@ -36,11 +37,28 @@ def _sanitize_provider_payload(payload):
 
 def _default_empresa():
     empresa_id = str(getattr(settings, 'PAYMENTS_DEFAULT_COMPANY_ID', '') or '').strip()
-    if not empresa_id:
-        return None
     from apps.empresas.models import Empresa
 
-    return Empresa.objects.filter(pk=empresa_id).first()
+    if empresa_id:
+        # Un ID configurado es autoritativo; no cambiar de empresa en silencio.
+        if not empresa_id.isdigit():
+            logger.error('PAYMENTS_DEFAULT_COMPANY_ID no es un ID numerico valido.')
+            return None
+        return Empresa.objects.filter(pk=empresa_id, activa=True).first()
+
+    # El formulario pÃºblico no pertenece a un tenant. Solo usamos OF1 cuando
+    # el nombre identifica exactamente una empresa activa.
+    matches = list(
+        Empresa.objects.filter(activa=True).filter(
+            Q(razon_social__iexact='OF1 Solutions') |
+            Q(razon_social__iexact='OF1 Solutions S.A.S.') |
+            Q(nombre_comercial__iexact='OF1 Solutions')
+        ).distinct().order_by('id')[:2]
+    )
+    if len(matches) != 1:
+        logger.warning('No se pudo identificar una unica empresa OF1 Solutions para cobros de firmas.')
+        return None
+    return matches[0]
 
 
 def empresa_para_solicitud_firma(solicitud):

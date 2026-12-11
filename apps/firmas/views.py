@@ -262,15 +262,25 @@ def cuentas_pago_transferencia_firma(request):
     from apps.bancos.models import CuentaBancaria
     from apps.pagos.services import _default_empresa
 
-    # La cuenta de cobro debe pertenecer a la empresa activa. El fallback
-    # conserva el flujo público/legado de OF1 Solutions únicamente cuando un
-    # administrador global opera sin contexto seleccionado.
-    empresa = active_empresa(request)
-    if not empresa and is_global_platform_user(request.user):
-        empresa = _default_empresa()
+    solicitud_id = str(request.query_params.get('solicitud_id', '') or '').strip()
+    if solicitud_id:
+        if not solicitud_id.isdigit():
+            return Response({'solicitud_id': 'Indique una solicitud válida.'}, status=status.HTTP_400_BAD_REQUEST)
+        solicitud = get_object_or_404(
+            SolicitudFirmaElectronica.objects.select_related('company', 'customer__empresa'),
+            pk=int(solicitud_id),
+        )
+        if not user_can_access_request(request, solicitud):
+            return Response({'detail': 'Solicitud no disponible en el contexto activo.'}, status=status.HTTP_404_NOT_FOUND)
+        empresa = empresa_para_solicitud_firma(solicitud)
+    else:
+        # Compatibilidad con clientes anteriores que no envían la solicitud.
+        empresa = active_empresa(request)
+        if not empresa and is_global_platform_user(request.user):
+            empresa = _default_empresa()
     if not empresa:
         return Response(
-            {'detail': 'Seleccione una empresa activa para listar sus cuentas de pago.'},
+            {'detail': 'No se pudo identificar la empresa de cobro de esta solicitud.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
     cuentas = CuentaBancaria.objects.filter(empresa=empresa, activa=True).order_by('banco', 'numero_cuenta')
