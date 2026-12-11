@@ -33,3 +33,4 @@ jobs:
           apps.inventarios.tests_valuation
           apps.empresas.tests_tenant_command_unit
           apps.automation.tests_dispatcher_unit
+          apps.firmador.tests_pdf_signer

@@ -94,7 +94,9 @@ class FirmadorWorkspace(models.Model):
 
     def monthly_signatures_used(self):
         now = timezone.now()
-        return self.documentos.filter(created_at__year=now.year, created_at__month=now.month).count()
+        return self.documentos.filter(created_at__year=now.year, created_at__month=now.month).exclude(
+            status=FirmadorDocumento.Estado.ERROR
+        ).count()
 
 
 class FirmadorDocumento(models.Model):

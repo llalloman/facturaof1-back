@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import timedelta
 
@@ -439,6 +440,25 @@ def firmar_documento(request):
     signature_y = max(0, min(95, _float_param(request.data, 'signature_y', 72)))
     signature_width = max(8, min(95, _float_param(request.data, 'signature_width', 36)))
     signature_height = max(6, min(50, _float_param(request.data, 'signature_height', 10)))
+    placements_raw = request.data.get('signature_placements')
+    if placements_raw:
+        if not visible_signature:
+            return Response({'detail': 'Las firmas repetidas requieren una marca visible por cada firma.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            placements = json.loads(placements_raw)
+            if not isinstance(placements, list) or not 2 <= len(placements) <= 5:
+                raise ValueError
+            for placement in placements:
+                if not isinstance(placement, dict) or not all(key in placement for key in ('page', 'x', 'y', 'width', 'height')):
+                    raise ValueError
+                page = int(placement['page'])
+                x, y, width, height = (float(placement[key]) for key in ('x', 'y', 'width', 'height'))
+                if page < 1 or not (0 <= x <= 95 and 0 <= y <= 95 and 8 <= width <= 95 and 6 <= height <= 50 and x + width <= 100 and y + height <= 100):
+                    raise ValueError
+        except (ValueError, TypeError, OverflowError):
+            return Response({'detail': 'Define entre 2 y 5 ubicaciones válidas para las firmas.'}, status=status.HTTP_400_BAD_REQUEST)
+    else:
+        placements = [{'page': signature_page, 'x': signature_x, 'y': signature_y, 'width': signature_width, 'height': signature_height}]
     reason = request.data.get('reason', 'Firmado electrónicamente')
     location = request.data.get('location', 'Ecuador')
     retention_days = int(request.data.get('retention_days') or workspace.default_retention_days)
@@ -466,6 +486,15 @@ def firmar_documento(request):
         validate_certificate_upload(cert_file)
     except DjangoValidationError as exc:
         return Response({'detail': exc.messages[0] if hasattr(exc, 'messages') else str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    prior_signatures = inspect_signed_pdf(pdf_file)
+    if prior_signatures['has_signatures'] and (
+        prior_signatures['error'] or any(not item['intact'] for item in prior_signatures['signatures'])
+    ):
+        return Response(
+            {'detail': 'El PDF contiene firmas previas cuya integridad no se pudo confirmar. No se agregó una nueva firma.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     if workspace.monthly_signatures_used() >= workspace.monthly_signature_limit:
         return Response({'detail': 'Alcanzaste el límite mensual de documentos firmados.'}, status=status.HTTP_402_PAYMENT_REQUIRED)
@@ -497,22 +526,29 @@ def firmar_documento(request):
     )
 
     try:
-        result = sign_pdf_with_pkcs12(
-            pdf_file=pdf_file,
-            certificate_file=cert_file,
-            certificate_password=password,
-            reason=reason,
-            location=location,
-            visible_signature=visible_signature,
-            signature_page=signature_page,
-            signature_box=_signature_box_from_percent(pdf_file, signature_page, signature_x, signature_y, signature_width, signature_height) if visible_signature else None,
-            signature_type=signature_type,
-            qr_url=(
-                f"{(getattr(settings, 'FIRMADOR_PUBLIC_BASE_URL', '') or 'https://firmador.of1solutions.com').rstrip('/')}"
-                f"/firmador/validar?documento={documento.id}&token={_document_validation_token(documento.id)}"
-            ),
-        )
-        documento.original_hash = result.original_hash
+        current_pdf = pdf_file
+        first_original_hash = ''
+        for placement in placements:
+            page = int(placement['page'])
+            result = sign_pdf_with_pkcs12(
+                pdf_file=current_pdf,
+                certificate_file=cert_file,
+                certificate_password=password,
+                reason=reason,
+                location=location,
+                visible_signature=visible_signature,
+                signature_page=page,
+                signature_box=_signature_box_from_percent(current_pdf, page, float(placement['x']), float(placement['y']), float(placement['width']), float(placement['height'])) if visible_signature else None,
+                signature_type=signature_type,
+                qr_url=(
+                    f"{(getattr(settings, 'FIRMADOR_PUBLIC_BASE_URL', '') or 'https://firmador.of1solutions.com').rstrip('/')}"
+                    f"/firmador/validar?documento={documento.id}&token={_document_validation_token(documento.id)}"
+                ),
+            )
+            if not first_original_hash:
+                first_original_hash = result.original_hash
+            current_pdf = ContentFile(result.content, name=getattr(pdf_file, 'name', 'documento.pdf'))
+        documento.original_hash = first_original_hash
         documento.signed_hash = result.signed_hash
         documento.signed_file_name = result.signed_file_name
         documento.signed_size = len(result.content)
@@ -546,6 +582,7 @@ def firmar_documento(request):
     response['Content-Disposition'] = content_disposition_header(True, result.signed_file_name)
     response['X-Firmador-Document-Id'] = str(documento.id)
     response['X-Firmador-Keep-File'] = 'true' if keep_file else 'false'
+    response['X-Firmador-Signature-Count'] = str(len(placements))
     return response
 
 

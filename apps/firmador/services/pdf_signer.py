@@ -60,6 +60,7 @@ def inspect_signed_pdf(file) -> dict:
         for embedded_signature in embedded_signatures:
             signature_info = {
                 'field_name': getattr(embedded_signature, 'field_name', '') or '',
+                'subfilter': str(embedded_signature.sig_object.get('/SubFilter', '')),
                 'signer': '',
                 'valid': False,
                 'trusted': False,
@@ -184,6 +185,7 @@ def sign_pdf_with_pkcs12(
                 field_name=field_name,
                 reason=reason or 'Firmado electrónicamente',
                 location=location or 'Ecuador',
+                subfilter=fields.SigSeedSubFilter.PADES,
             )
             with open(out_path, 'wb') as outf:
                 if visible_signature:
