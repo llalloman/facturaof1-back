@@ -47,6 +47,7 @@ from .serializers import (
     SIGNATURE_PRIVACY_VERSION,
     SIGNATURE_TERMS_VERSION,
     validate_document_file,
+    requires_senior_video,
 )
 from .pricing import customer_key, promotion_price, resolve_signature_price
 from .services.payphone_service import (
@@ -410,7 +411,7 @@ def crear_solicitud_publica(request):
             file = request.FILES.get(field_name)
             if not file:
                 continue
-            validate_document_file(file)
+            validate_document_file(file, document_type)
             DocumentoSolicitudFirma.objects.create(
                 request=solicitud,
                 document_type=document_type,
@@ -447,7 +448,7 @@ def subir_documento_solicitud_publica(request, pk):
     if not file:
         return Response({'file': 'Este campo es requerido.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    validate_document_file(file)
+    validate_document_file(file, document_type)
     documento = DocumentoSolicitudFirma.objects.create(
         request=solicitud,
         document_type=document_type,
@@ -468,6 +469,11 @@ def finalizar_solicitud_publica(request, pk):
     request_number = request.data.get('request_number')
     if request_number != solicitud.request_number:
         return Response({'detail': 'Número de solicitud inválido.'}, status=status.HTTP_403_FORBIDDEN)
+
+    if requires_senior_video(solicitud.birth_date) and not solicitud.documents.filter(
+        document_type=DocumentoSolicitudFirma.TipoDocumento.VIDEO_AUTORIZACION,
+    ).exists():
+        return Response({'video_autorizacion': 'Debes subir el video de autorización MP4 para solicitantes mayores de 64 años.'}, status=status.HTTP_400_BAD_REQUEST)
 
     email_status = notificar_solicitud_publica(request, solicitud)
     return Response(

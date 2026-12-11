@@ -1,6 +1,7 @@
 import re
 
 from decimal import Decimal
+from django.utils import timezone
 
 from rest_framework import serializers
 
@@ -42,13 +43,31 @@ PUBLIC_DOCUMENT_FIELDS = {
     'carta_autorizacion': DocumentoSolicitudFirma.TipoDocumento.CARTA_AUTORIZACION,
     'cedula_representante': DocumentoSolicitudFirma.TipoDocumento.CEDULA_REPRESENTANTE,
     'documento_adicional': DocumentoSolicitudFirma.TipoDocumento.DOCUMENTO_ADICIONAL,
+    'video_autorizacion': DocumentoSolicitudFirma.TipoDocumento.VIDEO_AUTORIZACION,
 }
 
 
-def validate_document_file(file):
+def requires_senior_video(birth_date, today=None):
+    if not birth_date:
+        return False
+    today = today or timezone.localdate()
+    years = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+    return years > 64
+
+
+def validate_document_file(file, document_type=None):
     if file.size > MAX_DOCUMENT_SIZE:
         raise serializers.ValidationError('El archivo no puede superar 15 MB.')
     content_type = (getattr(file, 'content_type', '') or '').lower()
+    if document_type == DocumentoSolicitudFirma.TipoDocumento.VIDEO_AUTORIZACION:
+        if not file.name.lower().endswith('.mp4') or (content_type and content_type not in {'video/mp4', 'application/octet-stream'}):
+            raise serializers.ValidationError('El video de autorización debe estar en formato MP4.')
+        position = file.tell()
+        header = file.read(12)
+        file.seek(position)
+        if len(header) < 8 or header[4:8] != b'ftyp':
+            raise serializers.ValidationError('El archivo no contiene un video MP4 válido.')
+        return
     if content_type and content_type not in ALLOWED_DOCUMENT_MIME_TYPES:
         raise serializers.ValidationError('Formato no permitido. Usa PDF, JPG o PNG.')
 
@@ -250,9 +269,10 @@ class DocumentoSolicitudFirmaUploadSerializer(serializers.ModelSerializer):
         model = DocumentoSolicitudFirma
         fields = ['document_type', 'file', 'status']
 
-    def validate_file(self, value):
-        validate_document_file(value)
-        return value
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        validate_document_file(attrs['file'], attrs['document_type'])
+        return attrs
 
     def create(self, validated_data):
         file = validated_data.get('file')
