@@ -5,6 +5,7 @@ from apps.empresas.middleware import TenantMiddleware
 from apps.empresas.models import Empresa
 from apps.core.permissions import IsCompanyAdminOrPlatform, is_platform_user, user_has_module_access
 from .models import AccesoPlataforma, EmpresaMembresia, Usuario
+from .views import UsuarioViewSet
 
 
 class EmpresaMembresiaTests(TestCase):
@@ -108,3 +109,24 @@ class EmpresaMembresiaTests(TestCase):
         request.user = self.usuario
         request.tenant = self.empresa_a
         self.assertFalse(IsCompanyAdminOrPlatform().has_permission(request, None))
+
+    def test_platform_user_list_respects_selected_company(self):
+        Usuario.objects.create_user(
+            email='otro@example.com', password='Password123!', empresa=self.empresa_b,
+        )
+        admin = Usuario.objects.create_superuser(
+            email='admin@example.com', password='Password123!',
+        )
+        request = RequestFactory().get(
+            '/api/usuarios/', HTTP_X_EMPRESA_ID=str(self.empresa_a.id),
+        )
+        request.user = admin
+        view = UsuarioViewSet()
+        view.request = request
+
+        self.assertEqual(list(view.get_queryset()), [self.usuario])
+
+        request = RequestFactory().get('/api/usuarios/')
+        request.user = admin
+        view.request = request
+        self.assertEqual(view.get_queryset().count(), 3)

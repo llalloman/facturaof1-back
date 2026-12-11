@@ -56,13 +56,12 @@ class UsuarioViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filtrar usuarios según el rol del usuario autenticado"""
         user = self.request.user
-        
-        if is_platform_user(user, 'usuarios') and not getattr(self.request, 'tenant', None):
-            # Solo el alcance global puede ver el consolidado sin contexto.
-            if is_global_platform_user(user):
-                return Usuario.objects.all()
-            return Usuario.objects.none()
         empresa = active_empresa(self.request)
+        if is_platform_user(user, 'usuarios'):
+            if empresa:
+                return Usuario.objects.filter(empresa=empresa)
+            # El consolidado solo está disponible sin contexto y con alcance global.
+            return Usuario.objects.all() if is_global_platform_user(user) else Usuario.objects.none()
         membership = EmpresaMembresia.objects.filter(
             usuario=user, empresa=empresa, activa=True,
         ).first() if empresa else None
