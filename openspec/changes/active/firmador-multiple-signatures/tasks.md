@@ -14,6 +14,7 @@
 - [x] Enable manual sequential signing by separate authenticated users and certificates; verify prior-signature integrity before appending.
 - [ ] Implement server-managed signer invitation, turn order, permissions, private intermediate PDF and audit workflow.
 - [x] Clarify appearance labels: the visible stamp is not an assurance level.
+- [x] Add a checked-by-default visible-date option to Firmador and pass it through both frontends to the PDF signer.
 - [x] Add synthetic PDF regression test for two repeated signatures plus a distinct third signer, integrity, field count and PAdES subfilter.
 - [ ] Verify trust, revocation, long-term validation and compatibility with an independent portal using a non-sensitive PDF.
 - [x] Review source-level app and Firmador UI flows and document prioritized improvements.

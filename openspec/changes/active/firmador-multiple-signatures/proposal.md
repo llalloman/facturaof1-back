@@ -26,6 +26,11 @@ Enable multiple PDF signing, sequential signing by distinct signers, and repeate
 - Repeated signatures by one person are independent cryptographic signatures, each with its own PDF field.
 - The rejecting government portal and exact error are unknown; acceptance cannot yet be claimed.
 
+## Visible date choice (16 Dec 2026)
+- In Firmador, the date in a visible PDF signature is selected by a checked-by-default option.
+- When unchecked, the visible stamp omits the date line in both QR and data appearances, including repeated signatures. The cryptographic signing time remains part of the signed PDF.
+- Existing API clients that omit `show_date` retain the prior visible-date behavior.
+
 ## Out of scope until evidence
 - Claiming that a third-party portal accepts the output without a tested file and validator report.
 - Reusing another person's certificate or sharing private key passwords.

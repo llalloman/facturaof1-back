@@ -127,6 +127,7 @@ def sign_pdf_with_pkcs12(
     reason='Firmado electrónicamente',
     location='Ecuador',
     visible_signature=False,
+    show_date=True,
     signature_page=1,
     signature_box=None,
     signature_type='AVANZADA',
@@ -195,7 +196,7 @@ def sign_pdf_with_pkcs12(
                             background=None,
                             background_opacity=0,
                             text_box_style=text.TextBoxStyle(font_size=6, leading=7, border_width=0),
-                            stamp_text='Firmado por:\n%(signer)s\nFecha: %(ts)s',
+                            stamp_text='Firmado por:\n%(signer)s' + ('\nFecha: %(ts)s' if show_date else ''),
                             innsep=3,
                             qr_inner_size=58,
                         )
@@ -214,8 +215,8 @@ def sign_pdf_with_pkcs12(
                             stamp_text=(
                                 'Firmado digitalmente por:\n'
                                 '%(signer)s\n'
-                                'Fecha: %(ts)s\n'
-                                'Razon: %(reason)s\n'
+                                + ('Fecha: %(ts)s\n' if show_date else '')
+                                + 'Razon: %(reason)s\n'
                                 'Ubicacion: %(location)s'
                             ),
                         )

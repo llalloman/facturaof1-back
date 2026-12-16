@@ -418,6 +418,7 @@ def firmar_documento(request):
     password = request.data.get('certificate_password', '')
     keep_file = str(request.data.get('keep_file', 'false')).lower() in ('true', '1', 'yes', 'on')
     visible_signature = str(request.data.get('visible_signature', 'false')).lower() in ('true', '1', 'yes', 'on')
+    show_date = str(request.data.get('show_date', 'true')).lower() in ('true', '1', 'yes', 'on')
     signature_type = (request.data.get('signature_type') or FirmadorDocumento.TipoFirma.AVANZADA).strip().upper()
     signature_type_aliases = {
         'ADVANCED': FirmadorDocumento.TipoFirma.AVANZADA,
@@ -537,6 +538,7 @@ def firmar_documento(request):
                 reason=reason,
                 location=location,
                 visible_signature=visible_signature,
+                show_date=show_date,
                 signature_page=page,
                 signature_box=_signature_box_from_percent(current_pdf, page, float(placement['x']), float(placement['y']), float(placement['width']), float(placement['height'])) if visible_signature else None,
                 signature_type=signature_type,
