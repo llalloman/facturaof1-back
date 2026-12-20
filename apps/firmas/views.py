@@ -673,7 +673,9 @@ def crear_pago_pagoplux_firma_publico(request, pk):
         return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({
         'id': payment.id, 'provider': payment.provider, 'status': payment.status,
-        'amount': str(payment.amount), 'client_transaction_id': payment.client_transaction_id,
+        'amount': str(payment.amount), 'base_amount': str(payment.base_amount),
+        'processing_fee': str(payment.processing_fee), 'processing_fee_tax': str(payment.processing_fee_tax),
+        'client_transaction_id': payment.client_transaction_id,
         'pagoplux': {'remail': settings.PAGOPLUX_REMAIL, 'rename': settings.PAGOPLUX_RENAME, 'environment': settings.PAGOPLUX_ENVIRONMENT},
     })
 

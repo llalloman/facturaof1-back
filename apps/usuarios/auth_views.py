@@ -22,7 +22,7 @@ from apps.core.identificacion_ec import cedula_ec_valida, ruc_ec_formato_valido
 logger = logging.getLogger(__name__)
 
 User = get_user_model()
-FIRMADOR_TERMS_VERSION = 'terminos-2026-12-20'
+FIRMADOR_TERMS_VERSION = 'terminos-2026-12-20b'
 FIRMADOR_PRIVACY_VERSION = 'privacidad-2026-08-24'
 
 

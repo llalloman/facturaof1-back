@@ -279,6 +279,16 @@ def aplicar_pago_firma_a_ventas(pago_online, firma_payment, *, cuenta_bancaria=N
             descuento=discount_subtotal,
         )
     ]
+    if pago_online.processing_fee or pago_online.processing_fee_tax:
+        cargo = _get_or_create_service_product(
+            config.empresa, 'OF1-CARGO-PASARELA', 'Cargo de procesamiento de pago',
+            pago_online.processing_fee, aplica_iva=bool(pago_online.processing_fee_tax),
+        )
+        lineas.append(_linea(
+            cargo, Decimal('1.00'), pago_online.processing_fee,
+            pago_online.processing_fee_tax,
+            money(pago_online.processing_fee + pago_online.processing_fee_tax),
+        ))
 
     subtotal = money(sum((linea['subtotal'] for linea in lineas), Decimal('0.00')))
     iva = money(sum((linea['iva'] for linea in lineas), Decimal('0.00')))

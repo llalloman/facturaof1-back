@@ -16,6 +16,7 @@ from .serializers import PagoSerializer, PlanSuscripcionSerializer, SuscripcionS
 from apps.core.permissions import IsCompanyAdminOrPlatform, is_global_platform_user, is_platform_user
 from apps.core.tenant import active_empresa
 from .pagoplux import aplicar_webhook_pago_plan, webhook_autenticado, referencia_pago
+from apps.pagos.fees import quote_processing_charge
 from apps.firmas.services.payphone_service import _payphone_settings, _money_to_cents, _phone, PayPhoneConfigurationError
 import requests
 
@@ -49,6 +50,21 @@ class PlanSuscripcionViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [AllowAny()]
         return [IsAuthenticated()]
+
+    @action(detail=True, methods=['get'], url_path='cotizacion-pago')
+    def cotizacion_pago(self, request, pk=None):
+        plan = self.get_object()
+        if not plan.activo or plan.precio <= 0:
+            return Response({'detail': 'Plan de pago no disponible.'}, status=status.HTTP_404_NOT_FOUND)
+        result = {'precio_base': str(plan.precio)}
+        for provider, rate in (('payphone', settings.PAYPHONE_CARD_FEE_PERCENT),
+                               ('pagoplux', settings.PAGOPLUX_CARD_FEE_PERCENT)):
+            try:
+                fee, fee_tax, total = quote_processing_charge(plan.precio, rate, settings.PAYMENT_PROCESSING_FEE_VAT_PERCENT)
+            except ValueError:
+                return Response({'detail': 'Tarifas de pasarela no configuradas.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            result[provider] = {'processing_fee': str(fee), 'processing_fee_tax': str(fee_tax), 'total': str(total)}
+        return Response(result)
 
     def get_queryset(self):
         # Escritura ve todos; lectura pública solo los activos
@@ -313,18 +329,36 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
         plan = PlanSuscripcion.objects.filter(pk=plan_id, activo=True, precio__gt=0).first()
         if not plan:
             return Response({'detail': 'Plan de pago no disponible.'}, status=status.HTTP_404_NOT_FOUND)
+        rate = settings.PAYPHONE_CARD_FEE_PERCENT if proveedor == 'PAYPHONE' else settings.PAGOPLUX_CARD_FEE_PERCENT
+        try:
+            fee, fee_tax, total = quote_processing_charge(plan.precio, rate, settings.PAYMENT_PROCESSING_FEE_VAT_PERCENT)
+        except ValueError:
+            return Response({'detail': 'Tarifas de pasarela no configuradas.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        expected_total = request.data.get('expected_total')
+        if expected_total is not None:
+            try:
+                if Decimal(str(expected_total)) != total:
+                    return Response({'detail': 'La cotización cambió. Actualiza el plan antes de pagar.'}, status=status.HTTP_409_CONFLICT)
+            except (InvalidOperation, ValueError):
+                return Response({'detail': 'expected_total inválido.'}, status=status.HTTP_400_BAD_REQUEST)
         pending = IntentoPagoPlan.objects.filter(empresa=empresa, estado=IntentoPagoPlan.Estado.PENDIENTE).first()
         if pending:
             if pending.plan_id != plan.id or pending.proveedor != proveedor:
                 return Response({'detail': 'Existe un pago pendiente. Espera su confirmación antes de cambiar de plan o pasarela.'}, status=status.HTTP_409_CONFLICT)
+            if (pending.monto != total or pending.precio_base != plan.precio
+                    or pending.processing_fee != fee or pending.processing_fee_tax != fee_tax):
+                return Response({'detail': 'El importe del pago pendiente difiere de la cotización actual. Contacta soporte para conciliarlo.'}, status=status.HTTP_409_CONFLICT)
             intento = pending
         else:
             try:
-                intento = IntentoPagoPlan.objects.create(empresa=empresa, plan=plan, monto=plan.precio, proveedor=proveedor)
+                intento = IntentoPagoPlan.objects.create(empresa=empresa, plan=plan, monto=total,
+                    precio_base=plan.precio, processing_fee=fee, processing_fee_tax=fee_tax, proveedor=proveedor)
             except IntegrityError:
                 return Response({'detail': 'Existe un pago pendiente para esta empresa. Consulta su estado antes de iniciar otro.'}, status=status.HTTP_409_CONFLICT)
         resultado = {
             'id': str(intento.id), 'estado': intento.estado, 'monto': str(intento.monto),
+            'precio_base': str(intento.precio_base), 'processing_fee': str(intento.processing_fee),
+            'processing_fee_tax': str(intento.processing_fee_tax),
             'moneda': intento.moneda, 'proveedor': proveedor,
         }
         if proveedor == 'PAGOPLUX':

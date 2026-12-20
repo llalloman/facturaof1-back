@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.firmas.models import FirmaPagoElectronico, SolicitudFirmaElectronica
+from apps.pagos.fees import quote_processing_charge
 
 
 logger = logging.getLogger(__name__)
@@ -91,8 +92,8 @@ def _notify_paid_signature(payment):
         f'Teléfono: {solicitud.phone}\n'
         f'Vigencia: {solicitud.get_validity_display()}\n\n'
         f'Valor firma: ${payment.base_amount}\n'
-        f'Recargo histórico, si aplica: ${payment.processing_fee}\n'
-        f'IVA del recargo histórico, si aplica: ${payment.processing_fee_tax}\n'
+        f'Cargo de procesamiento: ${payment.processing_fee}\n'
+        f'IVA del cargo: ${payment.processing_fee_tax}\n'
         f'Total cobrado: ${payment.amount} {payment.currency}\n\n'
         f'Transacción cliente: {payment.client_transaction_id}\n'
         f'Transacción PayPhone: {payment.provider_transaction_id}\n'
@@ -180,6 +181,14 @@ def crear_pago_payphone_firma_box(solicitud, request):
         raise PayPhoneConfigurationError('La solicitud ya tiene un pago confirmado.')
 
     base_amount = _money(solicitud.sale_price)
+    try:
+        fee, fee_tax, total = quote_processing_charge(
+            base_amount,
+            _setting('PAYPHONE_CARD_FEE_PERCENT', '5'),
+            _setting('PAYMENT_PROCESSING_FEE_VAT_PERCENT', '15'),
+        )
+    except ValueError as exc:
+        raise PayPhoneConfigurationError(str(exc)) from exc
     payment_existente = solicitud.payments.select_for_update().filter(
         provider=FirmaPagoElectronico.Provider.PAYPHONE,
         status__in=[FirmaPagoElectronico.Estado.PENDING, FirmaPagoElectronico.Estado.REDIRECTED],
@@ -187,16 +196,16 @@ def crear_pago_payphone_firma_box(solicitud, request):
     if payment_existente:
         if _money(payment_existente.base_amount) != base_amount:
             raise PayPhoneConfigurationError('La solicitud ya tiene un pago PayPhone pendiente con un valor diferente.')
-        if _money(payment_existente.amount) == base_amount:
+        if (_money(payment_existente.amount) == total
+                and _money(payment_existente.processing_fee) == fee
+                and _money(payment_existente.processing_fee_tax) == fee_tax):
             return payment_existente
         # Conservar el intento anterior para conciliar un retorno que ya esté en curso.
-        # El nuevo intento usa el precio publicado, sin recargo por medio de pago.
+        # Un intento anterior conserva su importe para poder conciliar su retorno.
 
     client_transaction_id = f'FIRMA-{solicitud.request_number}-{uuid.uuid4().hex[:8]}'.replace(' ', '')[:50]
-    fee = fee_tax = Decimal('0.00')
-    total = base_amount
-    total_tax = _money(solicitud.tax_amount or 0)
-    total_taxable_base = _money(solicitud.subtotal_without_tax or 0)
+    total_tax = _money((solicitud.tax_amount or 0) + fee_tax)
+    total_taxable_base = _money((solicitud.subtotal_without_tax or 0) + fee)
 
     payload = {
         'token': token,

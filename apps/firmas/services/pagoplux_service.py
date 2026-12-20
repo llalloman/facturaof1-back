@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.firmas.models import FirmaPagoElectronico, SolicitudFirmaElectronica
 from apps.pagos.models import PagoOnline
+from apps.pagos.fees import quote_processing_charge
 from apps.pagos.services import registrar_pago_firma_payphone
 from apps.suscripciones.pagoplux import webhook_autenticado, referencia_pago
 
@@ -20,14 +21,19 @@ def crear_pago_pagoplux_firma(solicitud):
     monto = Decimal(str(solicitud.sale_price or 0)).quantize(Decimal('0.01'))
     if monto <= 0:
         raise ValueError('La solicitud no tiene un valor válido para cobrar.')
-    payment = solicitud.payments.filter(provider='PAGOPLUX', status='PENDING').order_by('-created_at').first()
-    if payment:
-        if payment.amount != monto:
-            raise ValueError('Existe un pago pendiente con otro valor.')
-    else:
+    if solicitud.payments.filter(status='PAID').exists():
+        raise ValueError('La solicitud ya tiene un pago confirmado.')
+    fee, fee_tax, total = quote_processing_charge(
+        monto, settings.PAGOPLUX_CARD_FEE_PERCENT, settings.PAYMENT_PROCESSING_FEE_VAT_PERCENT,
+    )
+    payment = solicitud.payments.filter(
+        provider='PAGOPLUX', status='PENDING', amount=total,
+        base_amount=monto, processing_fee=fee, processing_fee_tax=fee_tax,
+    ).order_by('-created_at').first()
+    if not payment:
         payment = FirmaPagoElectronico.objects.create(
             request=solicitud, provider='PAGOPLUX', status='PENDING',
-            amount=monto, base_amount=monto, currency='USD',
+            amount=total, base_amount=monto, processing_fee=fee, processing_fee_tax=fee_tax, currency='USD',
             client_transaction_id=f'FIRMA-PLUX-{uuid.uuid4().hex}',
         )
     return payment

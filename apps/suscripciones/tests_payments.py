@@ -101,6 +101,21 @@ class PlanPaymentApplicationTests(TestCase):
                                       'amount': '10.50', 'id_transaccion': 'tx-124'})
         self.assertFalse(Suscripcion.objects.exists())
 
+    def test_conserva_desglose_de_cargo_en_pago_online(self):
+        from apps.pagos.models import PagoOnline
+        from .pagoplux import aplicar_webhook_pago_plan
+
+        self.intento.precio_base = Decimal('11.50')
+        self.intento.processing_fee = Decimal('0.47')
+        self.intento.processing_fee_tax = Decimal('0.07')
+        self.intento.monto = Decimal('12.04')
+        self.intento.save(update_fields=['precio_base', 'processing_fee', 'processing_fee_tax', 'monto'])
+        aplicar_webhook_pago_plan({'state': 'PAGADO', 'extras': str(self.intento.id),
+                                    'amount': '12.04', 'id_transaccion': 'tx-fee'})
+        pago = PagoOnline.objects.get(client_transaction_id=str(self.intento.id))
+        self.assertEqual((pago.base_amount, pago.processing_fee, pago.processing_fee_tax, pago.total_amount),
+                         (Decimal('11.50'), Decimal('0.47'), Decimal('0.07'), Decimal('12.04')))
+
     def test_payphone_aplica_con_proveedor_y_metodo_correctos(self):
         from apps.pagos.models import PagoOnline
         from .pagoplux import aplicar_webhook_pago_plan

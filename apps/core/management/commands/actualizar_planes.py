@@ -42,7 +42,7 @@ PLANES = [
         'nombre': 'Básico Mensual',
         'tipo': 'BASICO',
         'periodo': 'MENSUAL',
-        'precio': Decimal('13.60'),
+        'precio': Decimal('12.99'),
         'facturas_mensuales': 100,
         'usuarios_permitidos': 1,
         'empresas_permitidas': 1,
@@ -57,7 +57,7 @@ PLANES = [
         'nombre': 'Básico Anual',
         'tipo': 'BASICO',
         'periodo': 'ANUAL',
-        'precio': Decimal('136.10'),
+        'precio': Decimal('129.99'),
         'facturas_mensuales': 100,
         'usuarios_permitidos': 1,
         'empresas_permitidas': 1,
@@ -72,7 +72,7 @@ PLANES = [
         'nombre': 'Profesional Mensual',
         'tipo': 'PROFESIONAL',
         'periodo': 'MENSUAL',
-        'precio': Decimal('26.17'),
+        'precio': Decimal('24.99'),
         'facturas_mensuales': 300,
         'usuarios_permitidos': 3,
         'empresas_permitidas': 1,
@@ -87,7 +87,7 @@ PLANES = [
         'nombre': 'Profesional Anual',
         'tipo': 'PROFESIONAL',
         'periodo': 'ANUAL',
-        'precio': Decimal('261.73'),
+        'precio': Decimal('249.99'),
         'facturas_mensuales': 300,
         'usuarios_permitidos': 3,
         'empresas_permitidas': 1,
@@ -102,7 +102,7 @@ PLANES = [
         'nombre': 'Empresarial Mensual',
         'tipo': 'EMPRESARIAL',
         'periodo': 'MENSUAL',
-        'precio': Decimal('52.34'),
+        'precio': Decimal('49.99'),
         'facturas_mensuales': 0,       # 0 = ilimitado
         'usuarios_permitidos': 10,
         'empresas_permitidas': 0,      # 0 = ilimitado (multiempresa)
@@ -117,7 +117,7 @@ PLANES = [
         'nombre': 'Empresarial Anual',
         'tipo': 'EMPRESARIAL',
         'periodo': 'ANUAL',
-        'precio': Decimal('523.47'),
+        'precio': Decimal('499.99'),
         'facturas_mensuales': 0,       # 0 = ilimitado
         'usuarios_permitidos': 10,
         'empresas_permitidas': 0,      # 0 = ilimitado (multiempresa)
