@@ -77,15 +77,6 @@ def _phone(value):
     return f'+{digits}' if not str(value).startswith('+') else str(value)
 
 
-def _calculate_processing_fee(base_amount):
-    base = _money(base_amount)
-    percent = Decimal(str(_setting('PAYPHONE_CARD_FEE_PERCENT', '5'))) / Decimal('100')
-    tax_rate = Decimal(str(_setting('PAYPHONE_CARD_FEE_TAX_RATE', '15'))) / Decimal('100')
-    fee = _money(base * percent)
-    fee_tax = _money(fee * tax_rate)
-    return fee, fee_tax, _money(base + fee + fee_tax)
-
-
 def _notify_paid_signature(payment):
     recipient = _setting('PAYPHONE_SIGNATURE_PAYMENT_NOTIFICATION_EMAIL', 'info@of1solutions.com')
     if not recipient:
@@ -100,8 +91,8 @@ def _notify_paid_signature(payment):
         f'Teléfono: {solicitud.phone}\n'
         f'Vigencia: {solicitud.get_validity_display()}\n\n'
         f'Valor firma: ${payment.base_amount}\n'
-        f'Recargo PayPhone: ${payment.processing_fee}\n'
-        f'IVA recargo: ${payment.processing_fee_tax}\n'
+        f'Recargo histórico, si aplica: ${payment.processing_fee}\n'
+        f'IVA del recargo histórico, si aplica: ${payment.processing_fee_tax}\n'
         f'Total cobrado: ${payment.amount} {payment.currency}\n\n'
         f'Transacción cliente: {payment.client_transaction_id}\n'
         f'Transacción PayPhone: {payment.provider_transaction_id}\n'
@@ -185,6 +176,8 @@ def crear_pago_payphone_firma_box(solicitud, request):
     solicitud = SolicitudFirmaElectronica.objects.select_for_update().get(pk=solicitud.pk)
     if not solicitud.sale_price or solicitud.sale_price <= 0:
         raise PayPhoneConfigurationError('La solicitud no tiene un valor de venta válido para cobrar.')
+    if solicitud.payments.filter(status=FirmaPagoElectronico.Estado.PAID).exists():
+        raise PayPhoneConfigurationError('La solicitud ya tiene un pago confirmado.')
 
     base_amount = _money(solicitud.sale_price)
     payment_existente = solicitud.payments.select_for_update().filter(
@@ -194,12 +187,16 @@ def crear_pago_payphone_firma_box(solicitud, request):
     if payment_existente:
         if _money(payment_existente.base_amount) != base_amount:
             raise PayPhoneConfigurationError('La solicitud ya tiene un pago PayPhone pendiente con un valor diferente.')
-        return payment_existente
+        if _money(payment_existente.amount) == base_amount:
+            return payment_existente
+        # Conservar el intento anterior para conciliar un retorno que ya esté en curso.
+        # El nuevo intento usa el precio publicado, sin recargo por medio de pago.
 
     client_transaction_id = f'FIRMA-{solicitud.request_number}-{uuid.uuid4().hex[:8]}'.replace(' ', '')[:50]
-    fee, fee_tax, total = _calculate_processing_fee(base_amount)
-    total_tax = _money((solicitud.tax_amount or 0) + fee_tax)
-    total_taxable_base = _money((solicitud.subtotal_without_tax or 0) + fee)
+    fee = fee_tax = Decimal('0.00')
+    total = base_amount
+    total_tax = _money(solicitud.tax_amount or 0)
+    total_taxable_base = _money(solicitud.subtotal_without_tax or 0)
 
     payload = {
         'token': token,

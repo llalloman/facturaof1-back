@@ -21,7 +21,7 @@ from .pricing import customer_key, promotion_price, resolve_signature_price
 from apps.core.identificacion_ec import cedula_ec_valida, ruc_ec_formato_valido
 
 
-SIGNATURE_TERMS_VERSION = 'terminos-2026-08-24'
+SIGNATURE_TERMS_VERSION = 'terminos-2026-12-20'
 SIGNATURE_PRIVACY_VERSION = 'privacidad-2026-08-24'
 PHONE_RE = re.compile(r'^(09\d{8}|\+593\d{9})$')
 MAX_DOCUMENT_SIZE = 15 * 1024 * 1024

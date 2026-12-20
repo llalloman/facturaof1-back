@@ -20,15 +20,6 @@ def money(value):
     return Decimal(value or 0).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
-def calcular_recargo_tarjeta(base_amount, fee_percent=None, fee_tax_rate=None):
-    base = money(base_amount)
-    percent = Decimal(str(fee_percent if fee_percent is not None else getattr(settings, 'PAYPHONE_CARD_FEE_PERCENT', '5'))) / Decimal('100')
-    tax_rate = Decimal(str(fee_tax_rate if fee_tax_rate is not None else getattr(settings, 'PAYPHONE_CARD_FEE_TAX_RATE', '15'))) / Decimal('100')
-    fee = money(base * percent)
-    fee_tax = money(fee * tax_rate)
-    return fee, fee_tax, money(base + fee + fee_tax)
-
-
 def _sanitize_provider_payload(payload):
     data = dict(payload or {})
     data.pop('token', None)

@@ -38,4 +38,8 @@ Método `POST`, JSON y autenticación Basic con el ID Cliente y Clave Secreta de
 4. Haz un cobro pequeño por cada pasarela y producto. Confirma en la aplicación que aparece **una** suscripción o **una** venta de firma y que el segundo webhook no genera otra.
 5. Comprueba una cancelación y un importe incorrecto; ninguno debe activar el servicio.
 
-El precio de los planes se guarda como total final con IVA. Los cargos de tarjeta de PayPhone para firmas conservan el recargo ya configurado en ese flujo; PagoPlux cobra el precio final de la firma.
+El precio de los planes y firmas se guarda como total final con IVA. Los nuevos intentos de PayPhone y PagoPlux cobran el mismo precio publicado, sin recargo por medio de pago. Los pagos históricos conservan su importe original para conciliación.
+
+El catálogo se ajusta una sola vez con las migraciones `firmas 0017` y `suscripciones 0013`: precio anterior / (1 - 0,039 × 1,15), redondeado hacia arriba al centavo. También se ajustan los precios finales de promociones de firmas; los cupones porcentuales conservan su porcentaje. El comando `actualizar_planes` y las interfaces usan los nuevos precios canónicos. Despliega el backend y ejecuta ambas migraciones antes de publicar las interfaces para evitar diferencias temporales entre el precio mostrado y el cobrado. Los intentos de pago ya creados conservan su monto original.
+
+Precios canónicos nuevos de firmas: 7 y 15 días $8,38; 30 días $9,43; 1 año $21,99; 2 años $33,51; 3 años $45,02; 4 años $55,49; 5 años $64,92. Precios nuevos de planes: Básico mensual $13,60 y anual $136,10; Profesional mensual $26,17 y anual $261,73; Empresarial mensual $52,34 y anual $523,47. Los precios personalizados en base de datos se ajustan con la misma fórmula.
