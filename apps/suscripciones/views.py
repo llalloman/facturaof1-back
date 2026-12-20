@@ -1,7 +1,7 @@
 from rest_framework import viewsets, filters, status
 from rest_framework.views import APIView
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -17,6 +17,7 @@ from apps.core.permissions import IsCompanyAdminOrPlatform, is_global_platform_u
 from apps.core.tenant import active_empresa
 from .pagoplux import aplicar_webhook_pago_plan, webhook_autenticado, referencia_pago
 from apps.pagos.fees import quote_processing_charge
+from apps.pagos.models import PagoOnline
 from apps.firmas.services.payphone_service import _payphone_settings, _money_to_cents, _phone, PayPhoneConfigurationError
 import requests
 
@@ -301,6 +302,7 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
         return Response(PagoSerializer(pagos, many=True).data)
 
     @action(detail=False, methods=['post'], url_path='intentos-pago')
+    @transaction.atomic
     def crear_intento_pago(self, request):
         empresa = active_empresa(request)
         if not empresa or not IsCompanyAdminOrPlatform().has_permission(request, self):
@@ -345,20 +347,28 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
         if pending:
             if pending.plan_id != plan.id or pending.proveedor != proveedor:
                 return Response({'detail': 'Existe un pago pendiente. Espera su confirmación antes de cambiar de plan o pasarela.'}, status=status.HTTP_409_CONFLICT)
-            if (pending.monto != total or pending.precio_base != plan.precio
-                    or pending.processing_fee != fee or pending.processing_fee_tax != fee_tax):
+            pago_online = PagoOnline.objects.filter(client_transaction_id=str(pending.id)).first()
+            if (pending.monto != total or not pago_online or pago_online.base_amount != plan.precio
+                    or pago_online.processing_fee != fee or pago_online.processing_fee_tax != fee_tax):
                 return Response({'detail': 'El importe del pago pendiente difiere de la cotización actual. Contacta soporte para conciliarlo.'}, status=status.HTTP_409_CONFLICT)
             intento = pending
         else:
             try:
-                intento = IntentoPagoPlan.objects.create(empresa=empresa, plan=plan, monto=total,
-                    precio_base=plan.precio, processing_fee=fee, processing_fee_tax=fee_tax, proveedor=proveedor)
+                intento = IntentoPagoPlan.objects.create(empresa=empresa, plan=plan, monto=total, proveedor=proveedor)
             except IntegrityError:
                 return Response({'detail': 'Existe un pago pendiente para esta empresa. Consulta su estado antes de iniciar otro.'}, status=status.HTTP_409_CONFLICT)
+            pago_online = PagoOnline.objects.create(
+                empresa=empresa, origen=PagoOnline.Origen.SUSCRIPCION,
+                origen_id=str(plan.id), provider=proveedor,
+                metodo=PagoOnline.Metodo.PAYPHONE if proveedor == 'PAYPHONE' else PagoOnline.Metodo.TARJETA_CREDITO,
+                estado=PagoOnline.Estado.PENDING, currency='USD',
+                base_amount=plan.precio, processing_fee=fee, processing_fee_tax=fee_tax,
+                total_amount=total, client_transaction_id=str(intento.id),
+            )
         resultado = {
             'id': str(intento.id), 'estado': intento.estado, 'monto': str(intento.monto),
-            'precio_base': str(intento.precio_base), 'processing_fee': str(intento.processing_fee),
-            'processing_fee_tax': str(intento.processing_fee_tax),
+            'precio_base': str(pago_online.base_amount), 'processing_fee': str(pago_online.processing_fee),
+            'processing_fee_tax': str(pago_online.processing_fee_tax),
             'moneda': intento.moneda, 'proveedor': proveedor,
         }
         if proveedor == 'PAGOPLUX':

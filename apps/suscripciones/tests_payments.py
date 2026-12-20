@@ -105,11 +105,15 @@ class PlanPaymentApplicationTests(TestCase):
         from apps.pagos.models import PagoOnline
         from .pagoplux import aplicar_webhook_pago_plan
 
-        self.intento.precio_base = Decimal('11.50')
-        self.intento.processing_fee = Decimal('0.47')
-        self.intento.processing_fee_tax = Decimal('0.07')
         self.intento.monto = Decimal('12.04')
-        self.intento.save(update_fields=['precio_base', 'processing_fee', 'processing_fee_tax', 'monto'])
+        self.intento.save(update_fields=['monto'])
+        PagoOnline.objects.create(
+            empresa=self.empresa, origen=PagoOnline.Origen.SUSCRIPCION,
+            provider='PAGOPLUX', estado=PagoOnline.Estado.PENDING,
+            client_transaction_id=str(self.intento.id),
+            base_amount=Decimal('11.50'), processing_fee=Decimal('0.47'),
+            processing_fee_tax=Decimal('0.07'), total_amount=Decimal('12.04'),
+        )
         aplicar_webhook_pago_plan({'state': 'PAGADO', 'extras': str(self.intento.id),
                                     'amount': '12.04', 'id_transaccion': 'tx-fee'})
         pago = PagoOnline.objects.get(client_transaction_id=str(self.intento.id))

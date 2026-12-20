@@ -64,6 +64,10 @@ def aplicar_webhook_pago_plan(payload, *, proveedor='PAGOPLUX'):
     from apps.pagos.models import PagoOnline
     if PagoOnline.objects.filter(provider=proveedor, provider_transaction_id=transaccion).exclude(client_transaction_id=str(intento.id)).exists():
         raise ValueError('La transacción ya fue aplicada a otro pago.')
+    pago_online = PagoOnline.objects.select_for_update().filter(client_transaction_id=str(intento.id)).first()
+    if pago_online and (pago_online.provider != proveedor or pago_online.total_amount != monto
+                       or pago_online.estado != PagoOnline.Estado.PENDING):
+        raise ValueError('El registro del pago pendiente no coincide con la intención.')
 
     # Bloquear la empresa serializa compras simultáneas de distintos planes.
     from apps.empresas.models import Empresa
@@ -88,17 +92,24 @@ def aplicar_webhook_pago_plan(payload, *, proveedor='PAGOPLUX'):
     metodo = (PagoOnline.Metodo.PAYPHONE if proveedor == 'PAYPHONE' else
               PagoOnline.Metodo.TARJETA_DEBITO if str(payload.get('cardType') or '').lower() == 'debit'
               else PagoOnline.Metodo.TARJETA_CREDITO)
-    PagoOnline.objects.create(
-        empresa=intento.empresa, origen=PagoOnline.Origen.SUSCRIPCION,
-        origen_id=str(suscripcion.id), provider=proveedor,
-        metodo=metodo, estado=PagoOnline.Estado.APPROVED, currency='USD',
-        base_amount=intento.precio_base or intento.monto,
-        processing_fee=intento.processing_fee, processing_fee_tax=intento.processing_fee_tax,
-        total_amount=intento.monto,
-        client_transaction_id=str(intento.id), provider_transaction_id=transaccion,
-        pago_suscripcion=pago, confirmed_at=ahora, applied_at=ahora,
-        raw_response={key: payload.get(key) for key in ('state', 'amount', 'id_transaccion', 'extras', 'date')},
-    )
+    payment_values = {
+        'empresa': intento.empresa, 'origen': PagoOnline.Origen.SUSCRIPCION,
+        'origen_id': str(suscripcion.id), 'provider': proveedor,
+        'metodo': metodo, 'estado': PagoOnline.Estado.APPROVED, 'currency': 'USD',
+        'total_amount': intento.monto, 'provider_transaction_id': transaccion,
+        'pago_suscripcion': pago, 'confirmed_at': ahora, 'applied_at': ahora,
+        'raw_response': {key: payload.get(key) for key in ('state', 'amount', 'id_transaccion', 'extras', 'date')},
+    }
+    if pago_online:
+        for field, value in payment_values.items():
+            setattr(pago_online, field, value)
+        pago_online.save(update_fields=[*payment_values.keys(), 'updated_at'])
+    else:
+        PagoOnline.objects.create(
+            client_transaction_id=str(intento.id), base_amount=intento.monto,
+            processing_fee=Decimal('0.00'), processing_fee_tax=Decimal('0.00'),
+            **payment_values,
+        )
     intento.estado = IntentoPagoPlan.Estado.APROBADO
     intento.transaccion_proveedor = transaccion
     intento.suscripcion = suscripcion
