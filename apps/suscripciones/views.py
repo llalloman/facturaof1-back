@@ -340,13 +340,15 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
             taxable_base = (intento.monto / (Decimal('1') + tax_rate / Decimal('100'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             tax_amount = intento.monto - taxable_base
             resultado['payphone'] = {
-                'token': token, 'storeId': store_id, 'clientTransactionId': str(intento.id),
+                'token': token, 'clientTransactionId': str(intento.id),
                 'amount': _money_to_cents(intento.monto), 'amountWithTax': _money_to_cents(taxable_base),
                 'tax': _money_to_cents(tax_amount), 'amountWithoutTax': 0, 'service': 0, 'tip': 0,
                 'currency': 'USD', 'reference': f'Plan OF1 {plan.nombre}', 'lang': 'es',
                 'defaultMethod': 'card', 'timeZone': -5, 'optionalParameter': str(intento.id),
                 'email': request.user.email,
             }
+            if store_id:
+                resultado['payphone']['storeId'] = store_id
         return Response(resultado, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='intentos-pago/estado')

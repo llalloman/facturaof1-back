@@ -7,6 +7,16 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 
+class PayPhoneConfigurationTests(SimpleTestCase):
+    @override_settings(PAYPHONE_TOKEN='test-token', PAYPHONE_STORE_ID='')
+    def test_single_store_can_use_default_without_store_id(self):
+        from apps.firmas.services.payphone_service import _payphone_settings
+
+        token, store_id, _timeout, _currency = _payphone_settings()
+        self.assertEqual(token, 'test-token')
+        self.assertEqual(store_id, '')
+
+
 @override_settings(
     PAGOPLUX_WEBHOOK_USER='merchant',
     PAGOPLUX_WEBHOOK_SECRET='test-secret',

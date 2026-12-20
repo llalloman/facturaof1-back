@@ -16,7 +16,7 @@ PAGOPLUX_API_KEY=id-cliente-de-la-clave-api
 PAGOPLUX_API_SECRET=clave-secreta-de-la-clave-api
 ```
 
-PayPhone reutiliza `PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`, `PAYPHONE_CONFIRM_URL` y `PAYPHONE_CURRENCY` ya configurados para firmas. `PAYPHONE_PLAN_TAX_RATE` es el IVA incluido en el precio final de los planes; se usa para desglosar el total enviado a PayPhone. Ajústalo si cambia la tarifa del producto.
+PayPhone reutiliza `PAYPHONE_TOKEN`, `PAYPHONE_CONFIRM_URL` y `PAYPHONE_CURRENCY` de firmas. `PAYPHONE_STORE_ID` es opcional si el comercio tiene una sola tienda predeterminada: cuando se omite, no se envía `storeId` a la Cajita. Si el comercio tiene varias tiendas, configura el StoreID de la sucursal que debe recibir los cobros. `PAYPHONE_PLAN_TAX_RATE` es el IVA incluido en el precio final de los planes; se usa para desglosar el total enviado a PayPhone. Ajústalo si cambia la tarifa del producto.
 
 La clave y el secreto PagoPlux deben configurarse **solo en el entorno del backend**. El navegador recibe el correo y nombre público del comercio, nunca la clave. Mantén las banderas en `false` hasta configurar el comercio, ejecutar las migraciones y hacer un cobro de prueba.
 

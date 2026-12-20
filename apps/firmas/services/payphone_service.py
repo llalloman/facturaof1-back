@@ -121,8 +121,6 @@ def _payphone_settings():
     currency = _setting('PAYPHONE_CURRENCY', 'USD')
     if not token:
         raise PayPhoneConfigurationError('Configura PAYPHONE_TOKEN en el entorno del backend.')
-    if not store_id:
-        raise PayPhoneConfigurationError('Configura PAYPHONE_STORE_ID en el entorno del backend.')
     return token, store_id, timeout, currency
 
 
@@ -213,7 +211,6 @@ def crear_pago_payphone_firma_box(solicitud, request):
         'service': 0,
         'tip': 0,
         'currency': currency,
-        'storeId': store_id,
         'reference': f'Firma electrónica {solicitud.request_number}',
         'lang': 'es',
         'defaultMethod': 'card',
@@ -224,6 +221,8 @@ def crear_pago_payphone_firma_box(solicitud, request):
         'documentId': solicitud.identification,
         'identificationType': _identification_type(solicitud.identification_type),
     }
+    if store_id:
+        payload['storeId'] = store_id
     response_path = reverse('payphone-firma-retorno-publico')
     cancel_path = reverse('payphone-firma-cancelado-publico')
     payload['responseUrl'] = _absolute_url(request, response_path)
