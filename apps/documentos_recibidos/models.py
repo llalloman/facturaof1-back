@@ -4,6 +4,28 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 
+class BuzonFiscal(models.Model):
+    """Buzón autorizado para entregar comprobantes a una empresa."""
+
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE, related_name='buzones_fiscales')
+    direccion = models.EmailField(unique=True)
+    proveedor = models.CharField(max_length=30, blank=True)
+    activo = models.BooleanField(default=False)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'buzones_fiscales'
+        verbose_name = 'buzón fiscal'
+        verbose_name_plural = 'buzones fiscales'
+
+    def save(self, *args, **kwargs):
+        self.direccion = self.direccion.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.direccion
+
+
 class DocumentoRecibidoSRI(models.Model):
     class TipoComprobanteChoices(models.TextChoices):
         FACTURA = '01', _('Factura')

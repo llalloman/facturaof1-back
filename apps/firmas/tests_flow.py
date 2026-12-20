@@ -18,6 +18,7 @@ from apps.ventas.models import Caja, Venta
 from .models import FirmaPagoElectronico, FirmaPrecioElectronica, SolicitudFirmaElectronica
 from .views import SolicitudFirmaElectronicaViewSet
 from apps.pagos.services import registrar_pago_firma_transferencia
+from .services.pagoplux_service import aplicar_webhook_firma
 
 
 class SignatureOrderFlowIntegrationTests(TransactionTestCase):
@@ -154,6 +155,25 @@ class SignatureOrderFlowIntegrationTests(TransactionTestCase):
             MovimientoBancario.objects.filter(cuenta=self.cuenta, monto=Decimal('115.00')).count(),
             1,
         )
+
+    def test_pagoplux_payment_creates_one_sale_and_is_idempotent(self):
+        payment = FirmaPagoElectronico.objects.create(
+            request=self.solicitud, provider='PAGOPLUX', status='PENDING',
+            amount=Decimal('115.00'), base_amount=Decimal('115.00'),
+            client_transaction_id='FIRMA-PLUX-test-flow',
+        )
+        payload = {'state': 'PAGADO', 'extras': payment.client_transaction_id,
+                   'amount': '115.00', 'id_transaccion': 'plux-test-flow'}
+        paid, applied = aplicar_webhook_firma(payload)
+        self.assertTrue(applied)
+        self.assertEqual(paid.status, 'PAID')
+        self.assertEqual(Venta.objects.filter(empresa=self.empresa).count(), 1)
+        online = PagoOnline.objects.get(client_transaction_id=payment.client_transaction_id)
+        self.assertEqual(online.provider, 'PAGOPLUX')
+        self.assertIsNotNone(online.applied_at)
+        _paid, applied_again = aplicar_webhook_firma(payload)
+        self.assertFalse(applied_again)
+        self.assertEqual(Venta.objects.filter(empresa=self.empresa).count(), 1)
 
     def test_platform_administration_can_list_the_company_request(self):
         request = SimpleNamespace(user=self.platform, tenant=None)

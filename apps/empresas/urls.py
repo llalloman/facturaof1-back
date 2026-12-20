@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from .models import Empresa, Establecimiento, Notificacion, PuntoEmision
 from apps.core.permissions import HasModuleAccess, is_global_platform_user, is_platform_user
 from apps.core.tenant import ActiveCompanyWriteMixin, active_empresa, tenant_queryset, require_active_empresa
+from apps.core.identificacion_ec import ruc_ec_formato_valido
 
 
 class EmpresaSerializer(serializers.ModelSerializer):
@@ -37,6 +38,11 @@ class EmpresaSerializer(serializers.ModelSerializer):
 
     def get_tiene_certificado(self, obj):
         return bool(getattr(obj, 'certificado_data', None) or getattr(obj, 'certificado_digital', None))
+
+    def validate_ruc(self, value):
+        if not ruc_ec_formato_valido(value):
+            raise serializers.ValidationError('Ingresa un RUC ecuatoriano válido.')
+        return value
 
     def create(self, validated_data):
         password = validated_data.pop('password_certificado', None)

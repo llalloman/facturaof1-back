@@ -167,6 +167,22 @@ class MovimientoInventarioViewSet(
             queryset = queryset.filter(fecha_movimiento__lte=fecha_hasta)
         
         return queryset
+
+    @action(detail=False, methods=['get'])
+    def resumen_hoy(self, request):
+        """Conteos completos del kardex para el día local de la empresa."""
+        movimientos = self.get_queryset().filter(fecha_movimiento__date=timezone.localdate())
+        entradas = [
+            MovimientoInventario.TipoMovimientoChoices.ENTRADA_COMPRA,
+            MovimientoInventario.TipoMovimientoChoices.AJUSTE_ENTRADA,
+            MovimientoInventario.TipoMovimientoChoices.TRANSFERENCIA_ENTRADA,
+            MovimientoInventario.TipoMovimientoChoices.DEVOLUCION_ENTRADA,
+        ]
+        return Response({
+            'fecha': timezone.localdate().isoformat(),
+            'entradas': movimientos.filter(tipo_movimiento__in=entradas).count(),
+            'salidas': movimientos.exclude(tipo_movimiento__in=entradas).count(),
+        })
     
     @action(detail=False, methods=['get'])
     def kardex(self, request):

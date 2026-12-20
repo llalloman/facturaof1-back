@@ -1,0 +1,41 @@
+# Cobros de planes y firmas
+
+Los dos productos ofrecen PayPhone y PagoPlux. El backend activa un plan o registra la venta de una firma solo después de confirmar el cobro. Las notificaciones repetidas se procesan una sola vez.
+
+## Variables del backend
+
+```dotenv
+PAYPHONE_PLANS_ENABLED=true
+PAYPHONE_PLAN_TAX_RATE=15
+PAGOPLUX_PLANS_ENABLED=true
+PAGOPLUX_SIGNATURES_ENABLED=true
+PAGOPLUX_ENVIRONMENT=prod
+PAGOPLUX_REMAIL=correo-del-comercio-en-pagoplux
+PAGOPLUX_RENAME=nombre-exacto-del-comercio
+PAGOPLUX_API_KEY=id-cliente-de-la-clave-api
+PAGOPLUX_API_SECRET=clave-secreta-de-la-clave-api
+```
+
+PayPhone reutiliza `PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`, `PAYPHONE_CONFIRM_URL` y `PAYPHONE_CURRENCY` ya configurados para firmas. `PAYPHONE_PLAN_TAX_RATE` es el IVA incluido en el precio final de los planes; se usa para desglosar el total enviado a PayPhone. Ajústalo si cambia la tarifa del producto.
+
+La clave y el secreto PagoPlux deben configurarse **solo en el entorno del backend**. El navegador recibe el correo y nombre público del comercio, nunca la clave. Mantén las banderas en `false` hasta configurar el comercio, ejecutar las migraciones y hacer un cobro de prueba.
+
+## PagoPlux
+
+Configura un solo **URL Hook** en el comercio:
+
+```text
+https://TU_API/api/suscripciones/pagoplux/webhook/
+```
+
+Método `POST`, JSON y autenticación Basic con el ID Cliente y Clave Secreta de la credencial elegida en PagoPlux. La referencia se envía en `PayboxExtras` y también dentro de la descripción (`REF:`). El servidor comprueba referencia, proveedor, importe y transacción antes de aplicar el pago.
+
+## Despliegue y comprobación
+
+1. Despliega las migraciones de `firmas`, `pagos` y `suscripciones` junto con el backend y las dos interfaces.
+2. Define las variables anteriores en el entorno de producción; no subas el archivo `.env` a Git.
+3. Configura el URL Hook público y comprueba que responde `403` sin credenciales Basic.
+4. Haz un cobro pequeño por cada pasarela y producto. Confirma en la aplicación que aparece **una** suscripción o **una** venta de firma y que el segundo webhook no genera otra.
+5. Comprueba una cancelación y un importe incorrecto; ninguno debe activar el servicio.
+
+El precio de los planes se guarda como total final con IVA. Los cargos de tarjeta de PayPhone para firmas conservan el recargo ya configurado en ese flujo; PagoPlux cobra el precio final de la firma.

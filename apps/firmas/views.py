@@ -57,6 +57,7 @@ from .services.payphone_service import (
     crear_pago_payphone_firma,
     crear_pago_payphone_firma_box,
 )
+from .services.pagoplux_service import crear_pago_pagoplux_firma, aplicar_webhook_firma, webhook_autenticado
 from apps.pagos.services import PagoOnlineApplicationError, empresa_para_solicitud_firma, registrar_pago_firma_transferencia
 from apps.bancos.serializers import CuentaBancariaSerializer
 from apps.core.permissions import is_global_platform_user, is_platform_user
@@ -658,6 +659,40 @@ def crear_cajita_payphone_firma_publico(request, pk):
         'client_transaction_id': payment.client_transaction_id,
         'box_config': box_config,
     })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def crear_pago_pagoplux_firma_publico(request, pk):
+    solicitud = get_object_or_404(SolicitudFirmaElectronica, pk=pk)
+    if request.data.get('request_number') != solicitud.request_number:
+        return Response({'detail': 'Número de solicitud inválido.'}, status=status.HTTP_403_FORBIDDEN)
+    try:
+        payment = crear_pago_pagoplux_firma(solicitud)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return Response({
+        'id': payment.id, 'provider': payment.provider, 'status': payment.status,
+        'amount': str(payment.amount), 'client_transaction_id': payment.client_transaction_id,
+        'pagoplux': {'remail': settings.PAGOPLUX_REMAIL, 'rename': settings.PAGOPLUX_RENAME, 'environment': settings.PAGOPLUX_ENVIRONMENT},
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@parser_classes([JSONParser])
+def pagoplux_firma_webhook(request):
+    if not settings.PAGOPLUX_SIGNATURES_ENABLED:
+        return Response({'detail': 'Pasarela deshabilitada.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    if not webhook_autenticado(request.headers.get('Authorization', '')):
+        return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+    try:
+        payment, aplicado = aplicar_webhook_firma(request.data)
+    except FirmaPagoElectronico.DoesNotExist:
+        return Response({'detail': 'Referencia desconocida.'}, status=status.HTTP_404_NOT_FOUND)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({'id': payment.id, 'status': payment.status, 'aplicado': aplicado})
 
 
 @api_view(['GET', 'POST'])

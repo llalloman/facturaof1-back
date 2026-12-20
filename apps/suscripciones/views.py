@@ -1,14 +1,23 @@
 from rest_framework import viewsets, filters, status
+from rest_framework.views import APIView
+from django.conf import settings
+from django.db import IntegrityError
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.parsers import JSONParser
+from django.core.exceptions import ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
 from datetime import timedelta
-from .models import PlanSuscripcion, Suscripcion, ModuloPermiso, ModuloSistema, SeccionModulo, MODULOS_BASE, get_todos_modulos_codigos
-from .serializers import PlanSuscripcionSerializer, SuscripcionSerializer, ModuloPermisoSerializer, ModuloSistemaSerializer, SeccionModuloSerializer
-from apps.core.permissions import is_global_platform_user, is_platform_user
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from .models import IntentoPagoPlan, Pago, PlanSuscripcion, Suscripcion, ModuloPermiso, ModuloSistema, SeccionModulo, MODULOS_BASE, get_todos_modulos_codigos
+from .serializers import PagoSerializer, PlanSuscripcionSerializer, SuscripcionSerializer, ModuloPermisoSerializer, ModuloSistemaSerializer, SeccionModuloSerializer
+from apps.core.permissions import IsCompanyAdminOrPlatform, is_global_platform_user, is_platform_user
 from apps.core.tenant import active_empresa
+from .pagoplux import aplicar_webhook_pago_plan, webhook_autenticado, referencia_pago
+from apps.firmas.services.payphone_service import _payphone_settings, _money_to_cents, _phone, PayPhoneConfigurationError
+import requests
 
 
 def _is_super_admin(user):
@@ -267,6 +276,93 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
             return Response(None)
         return Response(SuscripcionSerializer(suscripcion).data)
 
+    @action(detail=False, methods=['get'], url_path='mis-pagos')
+    def mis_pagos(self, request):
+        empresa = active_empresa(request)
+        if not empresa:
+            return Response([])
+        pagos = Pago.objects.filter(suscripcion__empresa=empresa).select_related('suscripcion').order_by('-fecha_creacion')[:100]
+        return Response(PagoSerializer(pagos, many=True).data)
+
+    @action(detail=False, methods=['post'], url_path='intentos-pago')
+    def crear_intento_pago(self, request):
+        empresa = active_empresa(request)
+        if not empresa or not IsCompanyAdminOrPlatform().has_permission(request, self):
+            return Response({'detail': 'Se requiere administración de la empresa activa.'}, status=status.HTTP_403_FORBIDDEN)
+        proveedor = str(request.data.get('proveedor') or 'PAGOPLUX').upper()
+        if proveedor not in ('PAGOPLUX', 'PAYPHONE'):
+            return Response({'detail': 'Pasarela no disponible.'}, status=status.HTTP_400_BAD_REQUEST)
+        if proveedor == 'PAGOPLUX' and (not settings.PAGOPLUX_PLANS_ENABLED or not all((settings.PAGOPLUX_REMAIL, settings.PAGOPLUX_RENAME,
+                                                           settings.PAGOPLUX_WEBHOOK_USER, settings.PAGOPLUX_WEBHOOK_SECRET))):
+            return Response({'detail': 'El cobro de planes aún no está configurado.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if proveedor == 'PAGOPLUX' and settings.PAGOPLUX_ENVIRONMENT not in ('sandbox', 'prod'):
+            return Response({'detail': 'Ambiente PagoPlux no configurado.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if proveedor == 'PAYPHONE':
+            if not settings.PAYPHONE_PLANS_ENABLED:
+                return Response({'detail': 'PayPhone para planes no está habilitado.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            try:
+                token, store_id, _timeout, currency = _payphone_settings()
+            except PayPhoneConfigurationError as exc:
+                return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            if currency != 'USD':
+                return Response({'detail': 'PayPhone debe operar en USD.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            plan_id = int(request.data.get('plan_id'))
+        except (TypeError, ValueError):
+            return Response({'detail': 'plan_id inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+        plan = PlanSuscripcion.objects.filter(pk=plan_id, activo=True, precio__gt=0).first()
+        if not plan:
+            return Response({'detail': 'Plan de pago no disponible.'}, status=status.HTTP_404_NOT_FOUND)
+        pending = IntentoPagoPlan.objects.filter(empresa=empresa, estado=IntentoPagoPlan.Estado.PENDIENTE).first()
+        if pending:
+            if pending.plan_id != plan.id or pending.proveedor != proveedor:
+                return Response({'detail': 'Existe un pago pendiente. Espera su confirmación antes de cambiar de plan o pasarela.'}, status=status.HTTP_409_CONFLICT)
+            intento = pending
+        else:
+            try:
+                intento = IntentoPagoPlan.objects.create(empresa=empresa, plan=plan, monto=plan.precio, proveedor=proveedor)
+            except IntegrityError:
+                return Response({'detail': 'Existe un pago pendiente para esta empresa. Consulta su estado antes de iniciar otro.'}, status=status.HTTP_409_CONFLICT)
+        resultado = {
+            'id': str(intento.id), 'estado': intento.estado, 'monto': str(intento.monto),
+            'moneda': intento.moneda, 'proveedor': proveedor,
+        }
+        if proveedor == 'PAGOPLUX':
+            resultado['pagoplux'] = {'remail': settings.PAGOPLUX_REMAIL, 'rename': settings.PAGOPLUX_RENAME,
+                                     'environment': settings.PAGOPLUX_ENVIRONMENT}
+        else:
+            try:
+                tax_rate = Decimal(str(settings.PAYPHONE_PLAN_TAX_RATE))
+                if tax_rate < 0 or tax_rate > 100:
+                    raise InvalidOperation
+            except (InvalidOperation, ValueError):
+                return Response({'detail': 'IVA de planes no configurado.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            taxable_base = (intento.monto / (Decimal('1') + tax_rate / Decimal('100'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            tax_amount = intento.monto - taxable_base
+            resultado['payphone'] = {
+                'token': token, 'storeId': store_id, 'clientTransactionId': str(intento.id),
+                'amount': _money_to_cents(intento.monto), 'amountWithTax': _money_to_cents(taxable_base),
+                'tax': _money_to_cents(tax_amount), 'amountWithoutTax': 0, 'service': 0, 'tip': 0,
+                'currency': 'USD', 'reference': f'Plan OF1 {plan.nombre}', 'lang': 'es',
+                'defaultMethod': 'card', 'timeZone': -5, 'optionalParameter': str(intento.id),
+                'email': request.user.email,
+            }
+        return Response(resultado, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['get'], url_path='intentos-pago/estado')
+    def estado_intento_pago(self, request):
+        empresa = active_empresa(request)
+        if not empresa:
+            return Response({'detail': 'Empresa requerida.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            intento = IntentoPagoPlan.objects.filter(pk=request.query_params.get('id'), empresa=empresa).first()
+        except (ValueError, ValidationError):
+            intento = None
+        if not intento:
+            return Response({'detail': 'Pago no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'id': str(intento.id), 'estado': intento.estado, 'suscripcion_id': intento.suscripcion_id})
+
+
     # ── Resumen general para el panel SUPER_ADMIN ──────────────────────────────
     @action(detail=False, methods=['get'], url_path='resumen-admin')
     def resumen_admin(self, request):
@@ -395,9 +491,11 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
         suscripcion.empresa.save(update_fields=['activa'])
         return Response(SuscripcionSerializer(suscripcion).data)
 
-    # ── Renovar (cualquier admin o super) ────────────────────────────────────
+    # ── Renovación manual de plataforma ─────────────────────────────────────
     @action(detail=True, methods=['post'])
     def renovar(self, request, pk=None):
+        if not _is_super_admin(request.user):
+            return Response({'detail': 'La renovación requiere un cobro confirmado o gestión autorizada de OF1.'}, status=status.HTTP_403_FORBIDDEN)
         suscripcion = self.get_object()
         try:
             suscripcion.renovar()
@@ -410,6 +508,8 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
     # ── Cancelar ──────────────────────────────────────────────────────────────
     @action(detail=True, methods=['post'])
     def cancelar(self, request, pk=None):
+        if not IsCompanyAdminOrPlatform().has_permission(request, self):
+            return Response({'detail': 'Se requiere administración de la empresa activa.'}, status=status.HTTP_403_FORBIDDEN)
         suscripcion = self.get_object()
         suscripcion.cancelar()
         return Response(SuscripcionSerializer(suscripcion).data)
@@ -425,6 +525,8 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
         empresa = active_empresa(request)
         if not empresa:
             return Response(None)
+        if not IsCompanyAdminOrPlatform().has_permission(request, self):
+            return Response({'detail': 'Se requiere administración de la empresa activa.'}, status=status.HTTP_403_FORBIDDEN)
 
         plan_id = request.data.get('plan_id')
         if not plan_id:
@@ -434,6 +536,12 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
             plan = PlanSuscripcion.objects.get(id=plan_id, activo=True)
         except PlanSuscripcion.DoesNotExist:
             return Response({'error': 'Plan no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if plan.precio > 0:
+            return Response(
+                {'detail': 'El cambio a un plan de pago requiere confirmación del cobro. El checkout de planes está en preparación.'},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
 
         # Cancelar suscripciones activas anteriores
         Suscripcion.objects.filter(
@@ -450,7 +558,7 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
             fecha_fin=ahora + timedelta(days=dias),
             fecha_proximo_pago=ahora + timedelta(days=dias),
             estado=Suscripcion.EstadoChoices.ACTIVA,
-            auto_renovar=True,
+            auto_renovar=False,
         )
         empresa.activa = True
         empresa.save(update_fields=['activa'])
@@ -460,6 +568,8 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
     # ── Toggle auto-renovar ───────────────────────────────────────────────────
     @action(detail=False, methods=['post'], url_path='toggle-auto-renovar')
     def toggle_auto_renovar(self, request):
+        if not IsCompanyAdminOrPlatform().has_permission(request, self):
+            return Response({'detail': 'Se requiere administración de la empresa activa.'}, status=status.HTTP_403_FORBIDDEN)
         empresa = active_empresa(request)
         if not empresa:
             return Response(None)
@@ -475,16 +585,109 @@ class SuscripcionViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'No hay suscripción activa.'}, status=status.HTTP_404_NOT_FOUND)
 
         enabled = request.data.get('enabled')
-        if enabled is None:
-            suscripcion.auto_renovar = not suscripcion.auto_renovar
-        else:
-            suscripcion.auto_renovar = bool(enabled)
+        if enabled is None or enabled is True or str(enabled).lower() == 'true':
+            return Response(
+                {'detail': 'La renovación automática estará disponible al conectar un método de cobro confirmado.'},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        suscripcion.auto_renovar = False
         suscripcion.save(update_fields=['auto_renovar'])
 
         return Response(SuscripcionSerializer(suscripcion).data)
 
 
 # ── Endpoints funcionales (no ViewSet) ────────────────────────────────────────
+
+class PagoPluxPlanWebhookView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        if not settings.PAGOPLUX_PLANS_ENABLED:
+            return Response({'detail': 'Pasarela deshabilitada.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if not webhook_autenticado(request.headers.get('Authorization', '')):
+            return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            intento, aplicado = aplicar_webhook_pago_plan(request.data)
+        except IntentoPagoPlan.DoesNotExist:
+            return Response({'detail': 'Referencia desconocida.'}, status=status.HTTP_404_NOT_FOUND)
+        except (ValueError, IntegrityError) as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'id': str(intento.id), 'estado': intento.estado, 'aplicado': aplicado})
+
+
+class PagoPluxWebhookView(APIView):
+    """Entrada única para el URL Hook configurado en el comercio."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        if not webhook_autenticado(request.headers.get('Authorization', '')):
+            return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+        referencia = referencia_pago(request.data)
+        from apps.firmas.models import FirmaPagoElectronico
+        try:
+            if referencia.startswith('FIRMA-PLUX-'):
+                if not settings.PAGOPLUX_SIGNATURES_ENABLED:
+                    return Response({'detail': 'Pasarela deshabilitada.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                from apps.firmas.services.pagoplux_service import aplicar_webhook_firma
+                payment, aplicado = aplicar_webhook_firma(request.data)
+                return Response({'id': payment.id, 'estado': payment.status, 'aplicado': aplicado})
+            if not settings.PAGOPLUX_PLANS_ENABLED:
+                return Response({'detail': 'Pasarela deshabilitada.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            intento, aplicado = aplicar_webhook_pago_plan(request.data)
+            return Response({'id': str(intento.id), 'estado': intento.estado, 'aplicado': aplicado})
+        except (IntentoPagoPlan.DoesNotExist, FirmaPagoElectronico.DoesNotExist):
+            return Response({'detail': 'Referencia desconocida.'}, status=status.HTTP_404_NOT_FOUND)
+        except (ValueError, IntegrityError) as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PayPhonePlanConfirmView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        empresa = active_empresa(request)
+        if not empresa or not IsCompanyAdminOrPlatform().has_permission(request, self):
+            return Response({'detail': 'No autorizado.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            intento = IntentoPagoPlan.objects.filter(pk=request.data.get('clientTransactionId'), empresa=empresa, proveedor='PAYPHONE').first()
+        except (ValueError, ValidationError):
+            intento = None
+        if not intento:
+            return Response({'detail': 'Pago no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            provider_id = int(request.data.get('id'))
+            token, _store, timeout, currency = _payphone_settings()
+        except (TypeError, ValueError, PayPhoneConfigurationError):
+            return Response({'detail': 'Confirmación inválida.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            confirmation = requests.post(settings.PAYPHONE_CONFIRM_URL, json={'id': provider_id, 'clientTxId': str(intento.id)},
+                                         headers={'Authorization': f'Bearer {token}'}, timeout=timeout)
+            confirmation.raise_for_status()
+            data = confirmation.json()
+        except (requests.RequestException, ValueError):
+            return Response({'detail': 'PayPhone no pudo confirmar el pago.'}, status=status.HTTP_502_BAD_GATEWAY)
+        state = str(data.get('status') or data.get('transactionStatus') or data.get('state') or '').upper()
+        amount = data.get('amount')
+        if state not in ('APPROVED', 'PAID', 'SUCCESS', '3') and data.get('statusCode') != 3:
+            return Response({'detail': 'PayPhone no aprobó la transacción.'}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        try:
+            amount_matches = int(amount) == _money_to_cents(intento.monto)
+        except (TypeError, ValueError):
+            amount_matches = False
+        provider_client_id = data.get('clientTransactionId') or data.get('clientTxId')
+        if not amount_matches or currency != 'USD' or (provider_client_id and str(provider_client_id) != str(intento.id)):
+            return Response({'detail': 'El monto confirmado no coincide.'}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        try:
+            applied, created = aplicar_webhook_pago_plan({'state': 'PAGADO', 'extras': str(intento.id),
+                'amount': str(intento.monto), 'id_transaccion': str(provider_id)}, proveedor='PAYPHONE')
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'id': str(applied.id), 'estado': applied.estado, 'aplicado': created})
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

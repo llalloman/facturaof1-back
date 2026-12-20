@@ -7,6 +7,7 @@ from .models import (
     CuentaPorPagar, PagoProveedor
 )
 from apps.core.tenant import active_empresa, require_active_empresa
+from apps.core.identificacion_ec import cedula_ec_valida, ruc_ec_formato_valido
 
 
 class ProveedorSerializer(serializers.ModelSerializer):
@@ -45,6 +46,18 @@ class ProveedorSerializer(serializers.ModelSerializer):
             )
 
         return identificacion
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        tipo = attrs.get('tipo_identificacion', getattr(self.instance, 'tipo_identificacion', None))
+        identificacion = attrs.get('identificacion', getattr(self.instance, 'identificacion', ''))
+        if self.instance and 'identificacion' not in attrs and 'tipo_identificacion' not in attrs:
+            return attrs
+        if tipo == Proveedor.TipoIdentificacionChoices.CEDULA and not cedula_ec_valida(identificacion):
+            raise serializers.ValidationError({'identificacion': 'La cédula no supera la validación del dígito verificador.'})
+        if tipo == Proveedor.TipoIdentificacionChoices.RUC and not ruc_ec_formato_valido(identificacion):
+            raise serializers.ValidationError({'identificacion': 'Ingresa un RUC ecuatoriano válido.'})
+        return attrs
     
     def create(self, validated_data):
         request = self.context['request']

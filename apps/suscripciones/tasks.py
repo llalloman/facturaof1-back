@@ -38,18 +38,10 @@ def verificar_suscripciones_vencidas():
 
     count = 0
     for suscripcion in suscripciones_vencidas:
-        era_prueba = suscripcion.estado == Suscripcion.EstadoChoices.PRUEBA
-
-        if not era_prueba and suscripcion.auto_renovar:
-            try:
-                suscripcion.renovar()
-                enviar_notificacion_renovacion.delay(suscripcion.id)
-            except Exception:
-                suscripcion.marcar_como_vencida()
-                enviar_notificacion_vencimiento.delay(suscripcion.id)
-        else:
-            suscripcion.marcar_como_vencida()
-            enviar_notificacion_vencimiento.delay(suscripcion.id)
+        # No extender el servicio por una preferencia de renovación sin que
+        # exista un cobro confirmado por la pasarela.
+        suscripcion.marcar_como_vencida()
+        enviar_notificacion_vencimiento.delay(suscripcion.id)
 
         # Desactivar la empresa cuando la suscripción vence
         suscripcion.empresa.activa = False
@@ -149,7 +141,7 @@ def enviar_notificacion_proximo_vencimiento(suscripcion_id):
                 - Fecha de vencimiento: {suscripcion.fecha_fin.strftime('%d/%m/%Y %H:%M')}
                 - Días restantes: {dias_restantes}
                 
-                {'La suscripción se renovará automáticamente.' if suscripcion.auto_renovar else 'Por favor renueve su suscripción para continuar usando el servicio.'}
+                La renovación requiere un pago confirmado o gestión autorizada de OF1.
                 
                 Saludos,
                 Sistema de Facturación Electrónica

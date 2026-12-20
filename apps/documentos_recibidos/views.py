@@ -22,6 +22,12 @@ from .serializers import DocumentoRecibidoSRISerializer
 from .services.xml_parser import parse_sri_xml
 
 
+MAX_ARCHIVO_BYTES = 20 * 1024 * 1024
+MAX_XML_BYTES = 5 * 1024 * 1024
+MAX_XML_POR_ZIP = 200
+MAX_ZIP_DESCOMPRIMIDO_BYTES = 50 * 1024 * 1024
+
+
 class DocumentoRecibidoSRIFilter(django_filters.FilterSet):
     fecha_desde = django_filters.DateFilter(field_name='fecha_emision', lookup_expr='gte')
     fecha_hasta = django_filters.DateFilter(field_name='fecha_emision', lookup_expr='lte')
@@ -66,17 +72,19 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
         archivos = request.FILES.getlist('archivos') or request.FILES.getlist('archivo')
         if not archivos:
             return Response({'error': 'Debes subir al menos un XML o ZIP.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(archivos) > 20:
+            return Response({'error': 'Importa como máximo 20 archivos por lote.'}, status=status.HTTP_400_BAD_REQUEST)
 
         resultado = {'creados': 0, 'duplicados': 0, 'errores': 0, 'documentos': []}
         for archivo in archivos:
             try:
                 items = list(_expandir_archivo(archivo))
-            except zipfile.BadZipFile:
+            except (zipfile.BadZipFile, ValueError, RuntimeError) as exc:
                 resultado['errores'] += 1
                 resultado['documentos'].append({
                     'resultado': 'errores',
                     'nombre_archivo': archivo.name,
-                    'error': 'El ZIP no es válido o está dañado.',
+                    'error': str(exc) if isinstance(exc, ValueError) else 'El ZIP no es válido, está protegido o está dañado.',
                 })
                 continue
 
@@ -121,6 +129,9 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
         if documento.cuenta_por_pagar_id:
             return Response(self.get_serializer(documento).data, status=status.HTTP_200_OK)
 
+        if documento.estado_sri == DocumentoRecibidoSRI.EstadoSRIChoices.NO_AUTORIZADO:
+            return Response({'error': 'El XML indica que el comprobante no está autorizado.'}, status=status.HTTP_400_BAD_REQUEST)
+
         tipos_convertibles = {
             DocumentoRecibidoSRI.TipoComprobanteChoices.FACTURA,
             DocumentoRecibidoSRI.TipoComprobanteChoices.LIQUIDACION_COMPRA,
@@ -138,7 +149,7 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
         if not documento.ruc_emisor:
             return Response({'error': 'El XML no contiene RUC del proveedor.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if any('receptor del XML no coincide' in str(error) for error in documento.errores):
+        if documento.estado_interno == DocumentoRecibidoSRI.EstadoInternoChoices.REQUIERE_REVISION:
             return Response(
                 {'error': 'El receptor del XML no coincide con la empresa activa. Revisa el documento antes de convertir.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -211,8 +222,9 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
 
         return Response(self.get_serializer(documento).data, status=status.HTTP_201_CREATED)
 
+    @staticmethod
     @transaction.atomic
-    def _importar_xml(self, empresa, usuario, nombre_archivo, xml_text):
+    def _importar_xml(empresa, usuario, nombre_archivo, xml_text, metadata_extra=None):
         try:
             data = parse_sri_xml(xml_text)
         except (ET.ParseError, UnicodeDecodeError, ValueError) as exc:
@@ -245,7 +257,10 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
         estado_interno = DocumentoRecibidoSRI.EstadoInternoChoices.RECIBIDO
         errores = list(data.errores)
         empresa_ruc = (getattr(empresa, 'ruc', '') or '').strip()
-        if empresa_ruc and data.ruc_receptor and data.ruc_receptor != empresa_ruc:
+        if not data.ruc_receptor:
+            estado_interno = DocumentoRecibidoSRI.EstadoInternoChoices.REQUIERE_REVISION
+            errores.append('El XML no contiene identificación del receptor; verifica a qué empresa corresponde.')
+        elif empresa_ruc and data.ruc_receptor != empresa_ruc:
             estado_interno = DocumentoRecibidoSRI.EstadoInternoChoices.REQUIERE_REVISION
             errores.append('El receptor del XML no coincide con el RUC de la empresa activa.')
 
@@ -274,7 +289,7 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
             nombre_archivo=nombre_archivo,
             xml_original=xml_text,
             errores=errores,
-            metadata=data.metadata,
+            metadata={**data.metadata, **(metadata_extra or {})},
         )
 
         DocumentoRecibidoDetalle.objects.bulk_create([
@@ -298,14 +313,25 @@ class DocumentoRecibidoSRIViewSet(viewsets.ReadOnlyModelViewSet):
 
 def _expandir_archivo(archivo):
     nombre = archivo.name
+    if not nombre.lower().endswith(('.xml', '.zip')):
+        raise ValueError('Solo se permiten archivos XML o ZIP.')
+    if archivo.size > MAX_ARCHIVO_BYTES:
+        raise ValueError('El archivo supera el máximo de 20 MB.')
     contenido = archivo.read()
     if nombre.lower().endswith('.zip'):
         with zipfile.ZipFile(BytesIO(contenido)) as zip_file:
-            for item in zip_file.infolist():
-                if item.is_dir() or not item.filename.lower().endswith('.xml'):
-                    continue
+            xml_items = [item for item in zip_file.infolist() if not item.is_dir() and item.filename.lower().endswith('.xml')]
+            if len(xml_items) > MAX_XML_POR_ZIP:
+                raise ValueError('El ZIP contiene más de 200 archivos XML.')
+            if sum(item.file_size for item in xml_items) > MAX_ZIP_DESCOMPRIMIDO_BYTES:
+                raise ValueError('El ZIP descomprimido supera el máximo de 50 MB.')
+            for item in xml_items:
+                if item.file_size > MAX_XML_BYTES:
+                    raise ValueError('Un XML del ZIP supera el máximo de 5 MB.')
                 yield item.filename, _decode_bytes(zip_file.read(item))
     else:
+        if len(contenido) > MAX_XML_BYTES:
+            raise ValueError('El XML supera el máximo de 5 MB.')
         yield nombre, _decode_bytes(contenido)
 
 

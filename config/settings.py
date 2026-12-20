@@ -242,6 +242,17 @@ PAYPHONE_SIGNATURE_SUCCESS_URL = config('PAYPHONE_SIGNATURE_SUCCESS_URL', defaul
 PAYPHONE_SIGNATURE_CANCEL_URL = config('PAYPHONE_SIGNATURE_CANCEL_URL', default='').strip()
 PAYPHONE_SIGNATURE_FAILED_URL = config('PAYPHONE_SIGNATURE_FAILED_URL', default='').strip()
 PAYPHONE_SIGNATURE_PAYMENT_NOTIFICATION_EMAIL = config('PAYPHONE_SIGNATURE_PAYMENT_NOTIFICATION_EMAIL', default='info@of1solutions.com').strip()
+
+# PagoPlux para planes. Habilitar únicamente tras probar el webhook con el comercio.
+PAGOPLUX_PLANS_ENABLED = bool_config('PAGOPLUX_PLANS_ENABLED', default=False)
+PAYPHONE_PLANS_ENABLED = bool_config('PAYPHONE_PLANS_ENABLED', default=False)
+PAYPHONE_PLAN_TAX_RATE = config('PAYPHONE_PLAN_TAX_RATE', default='15').strip()
+PAGOPLUX_SIGNATURES_ENABLED = bool_config('PAGOPLUX_SIGNATURES_ENABLED', default=False)
+PAGOPLUX_ENVIRONMENT = config('PAGOPLUX_ENVIRONMENT', default='sandbox').strip().lower()
+PAGOPLUX_REMAIL = config('PAGOPLUX_REMAIL', default='').strip()
+PAGOPLUX_RENAME = config('PAGOPLUX_RENAME', default='').strip()
+PAGOPLUX_WEBHOOK_USER = config('PAGOPLUX_API_KEY', default=config('PAGOPLUX_WEBHOOK_USER', default='')).strip()
+PAGOPLUX_WEBHOOK_SECRET = config('PAGOPLUX_API_SECRET', default=config('PAGOPLUX_WEBHOOK_SECRET', default='')).strip()
 PUBLIC_BASE_URL = config('PUBLIC_BASE_URL', default='').strip().rstrip('/')
 FIRMADOR_PUBLIC_BASE_URL = config('FIRMADOR_PUBLIC_BASE_URL', default='https://firmador.of1solutions.com').strip().rstrip('/')
 OF1_ADMIN_PUBLIC_BASE_URL = config('OF1_ADMIN_PUBLIC_BASE_URL', default='https://admin.of1solutions.com').strip().rstrip('/')

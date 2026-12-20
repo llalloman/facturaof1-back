@@ -17,6 +17,7 @@ import logging
 import secrets
 import string
 import requests as http_requests
+from apps.core.identificacion_ec import cedula_ec_valida, ruc_ec_formato_valido
 
 logger = logging.getLogger(__name__)
 
@@ -226,6 +227,9 @@ def registro_empresa(request):
         return Response({'error': 'Ya existe un usuario con ese email.'}, status=status.HTTP_400_BAD_REQUEST)
 
     password = data['password']
+    cedula_admin = data.get('cedula', '').strip()
+    if cedula_admin and not cedula_ec_valida(cedula_admin):
+        return Response({'error': 'La cédula no supera la validación del dígito verificador.'}, status=status.HTTP_400_BAD_REQUEST)
     if len(password) < 8:
         return Response({'error': 'La contraseña debe tener al menos 8 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -268,7 +272,7 @@ def registro_empresa(request):
                         password=password,
                         first_name=data['nombre'].strip(),
                         last_name=data['apellido'].strip(),
-                        cedula=data.get('cedula', '').strip() or None,
+                        cedula=cedula_admin or None,
                         telefono=data.get('telefono', '').strip(),
                         rol='ADMIN_EMPRESA',
                         empresa=empresa,
@@ -341,6 +345,10 @@ def registro_firmador(request):
         return Response({'error': 'Ya existe un usuario con ese email.'}, status=status.HTTP_400_BAD_REQUEST)
 
     identificacion = data.get('identificacion', '').strip()
+    if identificacion.isdigit() and len(identificacion) == 10 and not cedula_ec_valida(identificacion):
+        return Response({'error': 'La cédula no supera la validación del dígito verificador.'}, status=status.HTTP_400_BAD_REQUEST)
+    if identificacion.isdigit() and len(identificacion) == 13 and not ruc_ec_formato_valido(identificacion):
+        return Response({'error': 'RUC ecuatoriano inválido.'}, status=status.HTTP_400_BAD_REQUEST)
     if identificacion and User.objects.filter(cedula=identificacion).exists():
         return Response({'error': 'Ya existe un usuario con esa identificacion.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -479,8 +487,8 @@ def consultar_ruc(request, ruc):
     GET /api/auth/consultar-ruc/<ruc>/
     """
     ruc = ruc.strip()
-    if len(ruc) not in (10, 13) or not ruc.isdigit():
-        return Response({'error': 'RUC/cédula inválido. Debe tener 10 o 13 dígitos.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not (cedula_ec_valida(ruc) if len(ruc) == 10 else ruc_ec_formato_valido(ruc)):
+        return Response({'error': 'RUC/cédula inválido o con dígito verificador incorrecto.'}, status=status.HTTP_400_BAD_REQUEST)
 
     SRI_BASE = 'https://srienlinea.sri.gob.ec/sri-catastro-sujeto-servicio-internet/rest/ConsolidadoContribuyente'
     SRI_EXISTE  = f'{SRI_BASE}/existePorNumeroRuc?numeroRuc={ruc}'
@@ -631,8 +639,8 @@ def completar_onboarding(request):
     data = request.data
 
     ruc = (data.get('ruc') or '').strip()
-    if not ruc or len(ruc) != 13 or not ruc.isdigit():
-        return Response({'error': 'RUC de 13 dígitos requerido.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not ruc_ec_formato_valido(ruc):
+        return Response({'error': 'RUC ecuatoriano de 13 dígitos válido requerido.'}, status=status.HTTP_400_BAD_REQUEST)
 
     # Verificar que el RUC no esté en uso por OTRA empresa
     if Empresa.objects.filter(ruc=ruc).exclude(id=empresa.id).exists():

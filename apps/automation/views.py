@@ -1,3 +1,6 @@
+import hashlib
+import zipfile
+
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,6 +12,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework import filters, generics, permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.parsers import FormParser, MultiPartParser
 
 from apps.firmas.models import SolicitudFirmaElectronica
 from apps.firmas.pricing import customer_key
@@ -17,6 +21,8 @@ from .commercial_context import build_commercial_context, validate_public_coupon
 from .models import AutomationAuditLog, AutomationPrivacyConsent, AutomationWebhookEvent, CommercialLead, WhatsAppInteraction
 from .permissions import HasAutomationToken
 from apps.core.permissions import is_platform_user
+from apps.documentos_recibidos.models import BuzonFiscal
+from apps.documentos_recibidos.views import DocumentoRecibidoSRIViewSet, MAX_ARCHIVO_BYTES, _expandir_archivo
 from .conversation_service import resume_expired_conversation, send_lead_message, set_conversation_mode
 from .serializers import (
     AutomationAuditLogSerializer,
@@ -37,6 +43,48 @@ from .serializers import (
 class AutomationBaseMixin:
     authentication_classes = []
     permission_classes = [HasAutomationToken]
+
+
+class InboundTaxDocumentView(AutomationBaseMixin, APIView):
+    """Recibe adjuntos de un buzón configurado; la empresa se resuelve en el backend."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        direccion = str(request.data.get('mailbox') or '').strip().lower()
+        message_id = str(request.data.get('message_id') or '').strip()
+        archivo = request.FILES.get('archivo')
+        if not direccion or not message_id or not archivo:
+            return Response({'detail': 'mailbox, message_id y archivo son requeridos.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(message_id) > 255:
+            return Response({'detail': 'message_id demasiado largo.'}, status=status.HTTP_400_BAD_REQUEST)
+        buzon = BuzonFiscal.objects.select_related('empresa').filter(direccion=direccion, activo=True).first()
+        if not buzon:
+            return Response({'detail': 'Buzón no habilitado.'}, status=status.HTTP_404_NOT_FOUND)
+        if archivo.size > MAX_ARCHIVO_BYTES:
+            return Response({'detail': 'El archivo supera el máximo de 20 MB.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        digest = hashlib.sha256(archivo.read()).hexdigest()
+        archivo.seek(0)
+        try:
+            items = list(_expandir_archivo(archivo))
+        except (ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+            return Response({'detail': str(exc) if isinstance(exc, ValueError) else 'Archivo ZIP no válido.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not items:
+            return Response({'detail': 'El archivo no contiene XML.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        procedencia = {
+            'origen': 'CORREO',
+            'mailbox': buzon.direccion,
+            'message_id': message_id,
+            'attachment_sha256': digest,
+            'remitente': str(request.data.get('sender') or '')[:254],
+        }
+        resultados = [
+            DocumentoRecibidoSRIViewSet._importar_xml(buzon.empresa, None, nombre, contenido, {'procedencia': procedencia})
+            for nombre, contenido in items
+        ]
+        return Response({'resultados': resultados}, status=status.HTTP_201_CREATED if any(item['resultado'] == 'creados' for item in resultados) else status.HTTP_200_OK)
 
 
 class IsSuperAdminOnly(permissions.BasePermission):

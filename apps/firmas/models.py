@@ -194,6 +194,7 @@ class SolicitudFirmaElectronica(models.Model):
 class FirmaPagoElectronico(models.Model):
     class Provider(models.TextChoices):
         PAYPHONE = 'PAYPHONE', _('PayPhone')
+        PAGOPLUX = 'PAGOPLUX', _('PagoPlux')
         TRANSFERENCIA = 'TRANSFERENCIA', _('Transferencia bancaria')
 
     class Estado(models.TextChoices):

@@ -18,6 +18,7 @@ from .models import (
     FirmaPagoElectronico,
 )
 from .pricing import customer_key, promotion_price, resolve_signature_price
+from apps.core.identificacion_ec import cedula_ec_valida, ruc_ec_formato_valido
 
 
 SIGNATURE_TERMS_VERSION = 'terminos-2026-08-24'
@@ -420,6 +421,12 @@ class SolicitudFirmaElectronicaSerializer(serializers.ModelSerializer):
         request_type = attrs.get('request_type') or getattr(self.instance, 'request_type', None)
         has_ruc = attrs.get('has_ruc', getattr(self.instance, 'has_ruc', False))
         identification = attrs.get('identification', getattr(self.instance, 'identification', ''))
+        identification_type = attrs.get('identification_type', getattr(self.instance, 'identification_type', None))
+
+        if identification_type == SolicitudFirmaElectronica.TipoIdentificacion.CEDULA and not cedula_ec_valida(identification):
+            raise serializers.ValidationError({'identification': 'La cédula no supera la validación del dígito verificador.'})
+        if identification_type == SolicitudFirmaElectronica.TipoIdentificacion.RUC and not ruc_ec_formato_valido(identification):
+            raise serializers.ValidationError({'identification': 'Ingresa un RUC ecuatoriano válido.'})
 
         if request_type == SolicitudFirmaElectronica.TipoSolicitud.PERSONA_NATURAL:
             if has_ruc:
@@ -428,6 +435,14 @@ class SolicitudFirmaElectronicaSerializer(serializers.ModelSerializer):
                     attrs['ruc'] = f'{digits}001'
             else:
                 attrs['ruc'] = ''
+
+        ruc = attrs.get('ruc', getattr(self.instance, 'ruc', ''))
+        if ruc and not ruc_ec_formato_valido(ruc):
+            raise serializers.ValidationError({'ruc': 'Ingresa un RUC ecuatoriano válido.'})
+        representative_type = attrs.get('representative_identification_type', getattr(self.instance, 'representative_identification_type', None))
+        representative_id = attrs.get('representative_identification', getattr(self.instance, 'representative_identification', ''))
+        if representative_id and representative_type == SolicitudFirmaElectronica.TipoIdentificacion.CEDULA and not cedula_ec_valida(representative_id):
+            raise serializers.ValidationError({'representative_identification': 'La cédula no supera la validación del dígito verificador.'})
 
         required = [
             'identification_type', 'first_name', 'last_name', 'identification',

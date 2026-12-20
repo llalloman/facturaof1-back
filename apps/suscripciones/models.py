@@ -2,10 +2,12 @@
 Modelos de Suscripciones y Planes
 """
 from django.db import models
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
+import uuid
 
 # ── Catálogo base de módulos del sistema ────────────────────────────────────
 # Fallback usado por migraciones, seeds y arranque inicial. La fuente
@@ -317,6 +319,8 @@ class Suscripcion(models.Model):
     
     def renovar(self):
         """Renueva la suscripción por otro periodo"""
+        if self.plan.precio > 0:
+            raise ValueError('La renovación de un plan de pago requiere una transacción aprobada.')
         self.fecha_inicio = self.fecha_fin
         self.fecha_fin = self.fecha_inicio + timedelta(days=self.plan.get_dias_periodo())
         self.fecha_proximo_pago = self.fecha_fin
@@ -327,13 +331,7 @@ class Suscripcion(models.Model):
         self.ultimo_reset_contador = timezone.now().date()
         self.save()
         
-        # Crear registro de pago
-        Pago.objects.create(
-            suscripcion=self,
-            monto=self.plan.precio,
-            tipo='RENOVACION',
-            estado='PENDIENTE'
-        )
+        # Un período gratuito no genera una deuda pendiente ficticia.
     
     def suspender(self):
         """Suspende la suscripción"""
@@ -421,6 +419,31 @@ class Pago(models.Model):
         if self.suscripcion.estado != Suscripcion.EstadoChoices.ACTIVA:
             self.suscripcion.estado = Suscripcion.EstadoChoices.ACTIVA
             self.suscripcion.save()
+
+
+class IntentoPagoPlan(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', _('Pendiente')
+        APROBADO = 'APROBADO', _('Aprobado')
+        RECHAZADO = 'RECHAZADO', _('Rechazado')
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.PROTECT, related_name='intentos_pago_plan')
+    plan = models.ForeignKey(PlanSuscripcion, on_delete=models.PROTECT, related_name='intentos_pago')
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    moneda = models.CharField(max_length=3, default='USD')
+    proveedor = models.CharField(max_length=20, default='PAGOPLUX')
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PENDIENTE)
+    transaccion_proveedor = models.CharField(max_length=100, unique=True, null=True, blank=True)
+    suscripcion = models.ForeignKey(Suscripcion, on_delete=models.PROTECT, null=True, blank=True, related_name='intentos_pago')
+    pago = models.OneToOneField(Pago, on_delete=models.PROTECT, null=True, blank=True, related_name='intento_plan')
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_aprobacion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'intentos_pago_plan'
+        indexes = [models.Index(fields=['empresa', 'estado', 'fecha_creacion'])]
+        constraints = [models.UniqueConstraint(fields=['empresa'], condition=Q(estado='PENDIENTE'), name='uniq_pending_intent_empresa')]
 
 
 class ModuloPermiso(models.Model):
